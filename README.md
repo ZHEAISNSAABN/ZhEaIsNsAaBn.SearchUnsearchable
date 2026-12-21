@@ -9,8 +9,8 @@ pages, verifies relations, and ends with a coverage gate and a counted
 diagnostic. If your agent has ever designed from one case while a whole
 classification chart existed, this skill is the fix.
 
-> Status: private pre-release, version 2.2. Licence to be finalized
-> before public release; no licence is granted yet.
+> Status: private pre-release, version 2.2. MIT licensed;
+> public release after maintainer review.
 
 ## The failure it was born from
 
@@ -119,5 +119,4 @@ is scanned by NVIDIA SkillSpector.
 
 ## Licence
 
-To be finalized before public release. This repository is private
-pre-release; no licence is granted yet.
+MIT. See [LICENSE](LICENSE).

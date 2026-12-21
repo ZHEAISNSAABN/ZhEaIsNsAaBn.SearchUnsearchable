@@ -1,0 +1,58 @@
+# Counted performance diagnostic
+
+End every research round with this diagnostic, same fields every time,
+so rounds and skill versions stay comparable. Any field not recorded
+says "not recorded". Never estimate a count. No composite score: raw
+counts only, because a single grade hides which failure returned.
+
+## Fields
+
+- Budget mode and stop rule used.
+- Searches run, root versus delegated.
+- Median query length in words.
+- Stuffed-query count: queries with eight or more keywords.
+- Image or chart searches run.
+- Pages opened versus snippet-only claims.
+- Snippet-only claim count and blocked-page count, by cause where known
+  (rate limit, paywall, login wall, failed open).
+- Categories and axes found.
+- Relations named in Phase 0 versus discovered after the blueprint.
+- Coverage list present or absent; certainty or status labels present
+  or absent.
+- User interventions needed to expose a miss.
+- Defects that reached a blueprint or render instead of being caught in
+  research.
+- Worker count and elapsed time, each with its exact referent.
+- Provisional values entering code, tests, gates, or defaults: count.
+- Status-loss incidents found in transfer.
+- Forbidden-inference negative cases passed and failed.
+- Multi-tag facets assigned and tag-vocabulary gaps.
+- Tool classes searched: deterministic, semi-AI, fully AI,
+  build-our-own, manual.
+- Licence or automation blockers found.
+- Missing-role or owner gaps found.
+- Claims reclassified as authored choice, house rule, or
+  implementation-only.
+
+Workers return their own counts with their query lists: text searches,
+image or chart searches, pages opened, failures or blocked sources
+flagged.
+
+## Provisional-at-spec-lock rule
+
+At spec-lock, report the provisional-number count: how many provisional
+numbers are being locked without re-opening their source or validating
+them. The count entering defaults, tests, or gates must be zero,
+unless each value is explicitly reclassified as authored choice or
+implementation-only with approver and scope. A provisional number that
+quietly becomes a locked spec is this protocol failing at its own
+gate, so the count is reported before lock, not discovered after.
+Reporting a nonzero unclassified count does not pass the gate; it
+blocks the lock.
+
+## Counting queries mechanically
+
+`scripts/diagnostic.py` in this repository counts a query list file
+(one query per line) and prints JSON with the query count, median
+words per query, and stuffed-query count. Use it so median and stuffed
+counts are counted, not eyeballed.

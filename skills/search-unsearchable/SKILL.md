@@ -1,0 +1,302 @@
+---
+name: search-unsearchable
+description: SearchUnsearchable, a taxonomy-first search skill for AI agents. Use before researching any topic you will design, build, model, or specify from, especially domains with named types, charts, scales, or classifications. Orients first with a Phase 0 map, enumerates the category system with short queries, deep-searches one category at a time opening pages, verifies relations, and ends with a coverage gate and counted diagnostic so whole classes of options are never missed.
+---
+
+# SearchUnsearchable
+
+A taxonomy-first search protocol. Research in five phases, in order:
+orient, categorize, deep search, verify relations, report. Never start
+at a later phase because the topic looks familiar. Familiarity is how
+whole category systems get missed.
+
+## When this applies
+
+- Use this skill before researching a topic you will design, build,
+  model, or specify from, especially human appearance, anatomy,
+  behaviour, design systems, product categories, and any domain where
+  named types, charts, or classifications exist.
+- Treat a broad user command as scope to decompose, never as a query to
+  paste into search. The user naming one case, such as one character,
+  one age, or one gender, does not remove the category system around
+  that case.
+- Skip the full protocol only for a single known fact with a known
+  source, such as a version number, a licence name, or a release date.
+  Even then, keep the query short.
+
+## Budget modes
+
+Declare the budget mode in the Phase 0 map. Mixed research splits into
+parts with separate stop rules.
+
+- **Knowledge/evidence mode:** searching to learn or verify. No token
+  or time cap may truncate coverage, source opening, contradiction
+  search, or verification. Stop by coverage, evidence saturation,
+  applicability limits, and named gaps, not by count. No cap never
+  means endless searching, repeated queries, or snippet synthesis.
+- **Production mode:** generating output. Token, time, compute, and
+  money budgets apply and may limit output scope, but may not upgrade
+  provisional knowledge, skip gates, or hide gaps.
+- **Tool/model selection mode:** choosing a tool, program, model, or
+  service to adopt. Budget applies to adoption, licence, seat, compute,
+  integration, and trial cost. Evidence about licence, automation,
+  quality, reproducibility, and failure modes must still be opened and
+  checked; budget chooses among verified options, it does not excuse
+  unverified claims.
+
+## Phase 0: Pre-search orientation
+
+Learn what you are searching about before searching it. This phase
+produces a map, never conclusions.
+
+- State the decision the research serves and the question it must
+  answer. Research with no decision attached expands forever.
+- Run a small fixed budget of short orientation queries, such as
+  "X overview", "X types", "X classification", and "X terminology",
+  and open two or three overview or reference pages. Stop when you can
+  name the systems, axes, relations, and vocabulary below. Orientation
+  that does not stop is a second research project.
+- Map the vocabulary: synonyms, broader terms, narrower terms, and
+  related terms for each key concept. The words you use may not be the
+  words the domain uses, and wrong words rank marketing pages. Add
+  terms in another language or region when the domain lives there.
+- Map who classifies this domain and where: standards bodies, medicine,
+  reference works, practitioners, sellers, communities. Each classifier
+  lists a different system, and sellers list what they sell.
+- Map the neighboring systems and the relations between parts: what
+  affects what, what varies together, structure versus condition,
+  population distribution versus individual. Relations found here become
+  the Phase 3 verification list. Relations discovered after the
+  blueprint are defects in Phase 0.
+- List forbidden inferences and relation types before deep search:
+  correlation, compatibility, causation, definition, house rule,
+  implementation constraint. Population, ancestry, sex, gender, age, or
+  appearance labels must not deterministically assign individual
+  traits, personality, health, ability, morality, profession,
+  sexuality, or diagnosis.
+- Check whether a finished map already exists: an existing taxonomy,
+  chart, standard, or review. Adopting a proven system beats rebuilding
+  one, and a known chart is also your test seed later: a search
+  strategy that cannot retrieve the known chart is broken.
+- Write the map down before Phase 1: decision, question, budget mode,
+  vocabulary, classifiers and sources to use, systems and axes
+  expected, relations to verify, forbidden inferences, and what is
+  deliberately out of scope. Set inclusion and exclusion bounds here,
+  including condition-only or edge cases separated from the normal
+  range.
+- Explicitly consider, or mark not applicable with a reason:
+  missing or overloaded roles and owner boundaries; continuity across
+  parts; independent verifier or QA ownership; asset, provenance,
+  version, and licence records; accessibility and localization; rights,
+  consent, likeness, privacy, data retention, platform policy;
+  reproducibility (versions, seeds, settings, golden tests); evaluation
+  method and negative cases; update and reverification triggers;
+  multilingual or cultural sources; failure modes and downstream
+  contamination paths; cost, in the correct budget mode only.
+
+## Phase 1: Categorize
+
+- Start with short enumeration queries of two to four words that ask
+  what kinds exist: "hairline types chart", "hair type chart",
+  "skin tone types", "X categories", "X classification".
+- Build the category list from those first results before searching any
+  single case. Write down every named type, axis, scale, and
+  progression you find, including ones that look irrelevant to the
+  immediate case.
+- Separate independent axes while you list. Depth and undertone are two
+  axes, shape and position are two axes, type and age progression are
+  two axes. Never collapse an axis into a single label or slider.
+- Search for the chart or scale name once a result mentions one, such
+  as a named tone scale, a hair type grid, or a loss stage scale. Named
+  systems carry the vocabulary every later query needs.
+- Stop enumerating when two different enumeration queries return the
+  same category list. If they disagree, keep both lists and note the
+  disagreement instead of picking one silently. Disagreement usually
+  means different classifiers, populations, or dates, which is data,
+  not noise.
+
+## Phase 2: Deep search
+
+### Query discipline
+
+- Keep every query short and single intent. One query asks one
+  question: one category, one measurement, one licence.
+- Never stuff a query with eight or more keywords covering the whole
+  task. A query such as "female hairline shape aesthetics age 40
+  trichology natural hairline design women" returns clinic marketing
+  for one case and hides the category system completely.
+- Prefer the words ordinary pages and charts use, such as types, chart,
+  kinds, and categories, before technical vocabulary. Add technical
+  terms only after the category list tells you which ones matter.
+- Run one focused query per relevant category instead of one broad
+  query for all of them. Parallel short queries beat one long query
+  every time.
+- Reuse exact category names from results in follow-up queries. Search
+  engines rank pages that use those names; invented synonyms rank
+  marketing pages instead.
+- Follow citations and references from one good source to its
+  neighbors. Chaining from a proven taxonomy page finds the systems
+  around it faster than fresh broad queries.
+- Search the negative side once per system: limitations, failure
+  cases, criticism, "X does not work", "X misclassification". A
+  category list with no failure modes is a sales list.
+
+### Read pages, not snippets
+
+- Open the top result pages and read them. Snippets truncate lists,
+  drop table rows, and hide the categories at the end of a list.
+- Count a category as found only when you saw it in an opened page or
+  a chart, not when a snippet hinted at it.
+- Prefer a page that lists the whole system over five pages that each
+  describe one case. One good taxonomy page is worth more than many
+  single-case pages.
+- Check who published the page before trusting its list. Clinic and
+  product pages list what they sell; reference, medical, and standards
+  pages list what exists.
+- Appraise every source you rely on: primary or secondary, date,
+  population or context measured, method, and who benefits if you
+  believe it. The same claim repeated on five copied pages is one
+  source, not five. Deduplicate by original evidence before counting.
+- Extract with the same fields for every category: definition, axis,
+  range, progression, relations, source, status. Same fields make
+  categories comparable and make missing fields visible.
+- Snippet-only claims are supported at best, never verified. A blocked
+  page, paywall, login wall, or rate limit creates a named re-open
+  gap, not a silent skip.
+- Applicability is structured: population or sample, age, method,
+  context, date, exclusions, uncertainty. Use outside applicability
+  returns a gap, not an answer.
+
+### Charts and images
+
+- Run an image or chart search whenever the topic is visual and your
+  tools offer one, for example "hairline types chart".
+- Read chart descriptions and labels as data. Charts often carry the
+  full category grid, axis names, and age progression that text pages
+  split across many articles.
+- Keep the source page of every chart you rely on, so the category
+  list can be checked later against its origin.
+
+### Tool search for every owner
+
+When the research includes choosing tools, every domain owner searches
+for tools for its own work: programs, libraries, models, services,
+manual methods, and build-our-own options. Generation priority is:
+
+1. **Deterministic tool or program first**, when it can produce
+   controllable, reproducible output.
+2. **Semi-AI second**: a tool with AI assistance, AI inside a
+   controlled pipeline, or generated parts assembled and validated by
+   deterministic systems.
+3. **Fully AI last**: end-to-end generative output only when
+   deterministic and semi-AI cannot meet the requirement, with explicit
+   justification, named control losses, gates, and fallback.
+
+Judge priority by output quality, controllability, reproducibility,
+continuity, automation, licence and commercial rights, privacy,
+hardware, cost, integration, provenance, failure modes, and exit path.
+State the automation shape before adoption: manual GUI, scriptable,
+API, batch, headless, licence tier, seat limits, platform, and whether
+output may be shared or sold. A good trial output proves
+implementation only; it never verifies domain knowledge or licence
+safety.
+
+## Phase 3: Verify relations and coverage
+
+- Verify every relation on the Phase 0 map against the deep results:
+  what varies together, what is independent, what is population
+  distribution versus individual assignment, what changes with age,
+  weight, condition, or context. Mark each selection confirmed,
+  refuted, or nuanced, and correct the ranges instead of defending the
+  first draft.
+- Resolve contradictions by naming their cause: different classifier,
+  population, method, or date. Never average two disagreeing systems
+  into one number and never pick one silently.
+- Run one missing-categories pass before building. Ask what kinds,
+  axes, scales, progressions, and edge cases exist that the current
+  plan does not mention, and search any answer you cannot rule out.
+- Include negative cases in every subcategory proof: a candidate
+  treated as verified, a population value assigned to an individual, an
+  excluded subject entering unverified, a forbidden inference, an
+  out-of-applicability gap, a composite hiding an unverified part, a
+  provisional value becoming a gate, output success treated as
+  verification, status lost in transfer.
+- Loop back when deep search reveals a new system, vocabulary, or
+  relation that Phase 0 missed. Return to Phase 0 or Phase 1 for that
+  branch, record what changed, and re-run the affected categories.
+  Phases are a spiral, not a pipeline.
+
+## Status-carrying claims and the spec-lock hard gate
+
+- Every number, range, relation, category claim, and tool claim carries
+  a status: verified, supported, provisional, disputed, rejected,
+  superseded, authored choice, house rule, implementation-only, or
+  unknown/gap.
+- Status, applicability, provenance, and allowed use must survive
+  transfer into handoffs, memory, prompts, specs, tests, gates, and
+  asset metadata. If status is lost, the claim is downgraded to unknown
+  until rechecked.
+- Provisional, supported, disputed, snippet-only, or blocked claims
+  cannot become defaults, hard gates, test expectations, locked specs,
+  or trusted inputs to later stages.
+- At spec-lock, the count of provisional numbers entering defaults,
+  tests, or gates must be zero, unless each value is explicitly
+  reclassified as authored choice or implementation-only with approver
+  and scope. Reporting the count is not enough; a nonzero unclassified
+  provisional lock is blocked.
+- Output success proves implementation only. It never verifies the
+  underlying knowledge.
+- Separate empirical claims, definitions and standards, house rules,
+  authored choices, and implementation calibrations into distinct
+  sections. A preference must not be disguised as a fact, and an
+  authored choice must not become general knowledge.
+- Knowledge records use multi-tag context facets, never one forced tag
+  when several apply. Tags are applicability, not truth status: a tag
+  never makes a claim verified, and absence of a tag never proves a
+  claim is general.
+
+## Phase 4: Coverage gate and report
+
+- End research with an explicit coverage list: categories found,
+  categories covered by the design or build, and categories
+  deliberately left out with the reason.
+- Never write an implementation brief, a spec, or a delegation prompt
+  from research that has no coverage list. If the list is missing, the
+  research is not done, however many searches ran.
+- Name what the search did not cover in the report. A named gap is a
+  decision the user can make; a silent gap becomes a defect the user
+  finds later.
+- Report provenance: queries run, pages opened, charts relied on with
+  source pages, dates checked, and which numbers are provisional.
+- End every round with the counted performance diagnostic in
+  `references/diagnostic.md`, same fields every time.
+- State freshness: when the sources date from, and what event or date
+  should trigger a re-run. Ranges and classifications age, and a stale
+  map is worse than a named gap.
+
+## Delegating research
+
+- Give each research worker one category or one axis from the
+  enumerated list, with the same output fields for every worker. Never
+  delegate a whole topic as one broad track.
+- Put the Phase 0 map, the category list, and the coverage requirement
+  inside every delegation brief. A brief that contains conclusions but
+  no map makes the worker confirm the conclusions instead of testing
+  them.
+- Require workers to return the queries they ran, the pages they
+  opened, and their diagnostic counts. Counts are reported as counted,
+  never estimated.
+- Treat a worker report that covers only the cases it was given as
+  incomplete until it states which categories it did not cover and
+  which relations it did not verify.
+
+## Deliberately left out
+
+- Full systematic-review machinery: protocol registration, dual
+  independent screening, risk-of-bias scoring, meta-analysis. That
+  rigor serves medical evidence, and its cost would stop ordinary
+  design research from happening. Borrow its stages, not its
+  bureaucracy.
+- Exhaustive database coverage. This skill aims for the complete
+  category system and verified relations, not every paper ever
+  published.

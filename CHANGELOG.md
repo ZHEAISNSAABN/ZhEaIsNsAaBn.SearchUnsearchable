@@ -1,0 +1,64 @@
+# Changelog
+
+SearchUnsearchable, a taxonomy-first search skill for AI agents.
+Versions before public release; dates are when each version was adopted
+in real research rounds.
+
+## 2.2 — 2026-12-21
+
+- Budget modes: knowledge/evidence search has no token cap that may
+  truncate coverage; production and tool/model adoption are
+  budget-limited, and budget never upgrades provisional knowledge.
+- Status-carrying claims with a spec-lock hard gate: provisional,
+  snippet-only, or blocked claims cannot become defaults, tests, hard
+  gates, or locked specs; status survives handoffs or downgrades to
+  unknown.
+- Forbidden inferences and negative cases named in Phase 0.
+- Multi-tag context facets instead of single-tag truth.
+- Tool search for every owner, with deterministic tool first, semi-AI
+  second, fully AI last.
+- Forgotten-checks list in Phase 0 and the coverage gate: missing
+  roles, continuity, independent verification, provenance records,
+  accessibility, rights, reproducibility, evaluation method, freshness
+  triggers.
+- Diagnostic additions: budget mode, snippet-only and blocked counts,
+  status-loss incidents, tool classes searched, licence blockers.
+
+## 2.1 — 2026-12-20
+
+- Standard counted performance diagnostic at the end of every research
+  round, same fields every time, "not recorded" instead of estimates,
+  no composite score.
+- Provisional-number count reported at spec-lock, before lock.
+- Workers return diagnostic counts with their query lists.
+- Born from a three-era comparison that came back partial because the
+  eras were instrumented differently.
+
+## 2.0 — 2026-12-20
+
+- Phase 0 pre-search orientation added: decision, vocabulary map, who
+  classifies the domain, neighboring systems, relations to verify,
+  inclusion and exclusion bounds, fixed budget with a stop rule.
+- Relations verification became its own phase, planned from the Phase 0
+  map instead of improvised after a blueprint.
+- Citation chaining, negative or failure search per system, source
+  appraisal with deduplication, same extraction fields per category,
+  contradiction causes, certainty labels, loop-back rule, provenance
+  and freshness in the report.
+- Gap-checked against research-method categories: scoping, question
+  formulation, vocabulary mapping, source selection, eligibility,
+  screening, appraisal, extraction, synthesis, certainty, reporting,
+  updating. Full systematic-review machinery deliberately left out and
+  named in the skill.
+
+## 1.0 — 2026-12-20
+
+- First version, born from a measured failure: 57 keyword-stuffed
+  single-case searches, 0 pages opened, no taxonomy queries until
+  category charts were supplied by hand, while one short chart query
+  returned the full taxonomy on the first page.
+- Enumerate categories first with short queries, separate independent
+  axes, one focused query per category, open pages not snippets,
+  image and chart search for visual topics, coverage gate before any
+  brief, one worker per category returning queries run and pages
+  opened.

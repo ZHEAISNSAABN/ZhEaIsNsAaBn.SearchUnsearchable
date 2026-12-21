@@ -1,0 +1,42 @@
+name: SlopThreshold
+
+# SlopThreshold adoption gate for the code in this repository
+# (scripts/ and tests/). Installs the pinned PyPI release and runs
+# zh check. metrics/health are network-dependent and drift needs a
+# SonarQube token, so those three are skipped in CI, matching the
+# house workflow pattern.
+
+"on":
+  push:
+    paths:
+      - 'scripts/**'
+      - 'tests/**'
+      - '.github/workflows/slopthreshold.yml'
+  pull_request:
+    paths:
+      - 'scripts/**'
+      - 'tests/**'
+      - '.github/workflows/slopthreshold.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  slopthreshold:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Install SlopThreshold (pinned)
+        run: python -m pip install slopthreshold==2.6.0
+
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: SlopThreshold (zh check)
+        run: zh check --skip metrics,health,drift

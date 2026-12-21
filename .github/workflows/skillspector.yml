@@ -1,0 +1,37 @@
+name: SkillSpector
+
+# Scan the shipped skill with NVIDIA SkillSpector. Runs only when skill
+# files change, plus manual dispatch. Fail on any finding or an
+# incomplete scan; no LLM stage, so no secrets are needed.
+
+"on":
+  push:
+    paths:
+      - 'skills/**'
+      - '.github/workflows/skillspector.yml'
+  pull_request:
+    paths:
+      - 'skills/**'
+      - '.github/workflows/skillspector.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  skillspector:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Install SkillSpector (pinned)
+        run: python -m pip install skillspector==2.13.8
+
+      - name: Scan shipped skill (fail on any finding)
+        run: >-
+          skillspector scan skills/search-unsearchable
+          --no-llm --fail-on-findings --fail-on-incomplete
