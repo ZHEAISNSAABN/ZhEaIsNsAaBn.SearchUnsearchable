@@ -1,0 +1,123 @@
+# SearchUnsearchable
+
+**A taxonomy-first search skill for AI agents.**
+
+SearchUnsearchable stops an agent from missing whole categories of a
+topic. It orients before searching, enumerates the category system
+with short queries, deep-searches one category at a time opening
+pages, verifies relations, and ends with a coverage gate and a counted
+diagnostic. If your agent has ever designed from one case while a whole
+classification chart existed, this skill is the fix.
+
+> Status: private pre-release, version 2.2. Licence to be finalized
+> before public release; no licence is granted yet.
+
+## The failure it was born from
+
+Measured on a real project, before this protocol existed:
+
+- **57 searches**, almost all long keyword-stuffed single-case queries
+  of 8 to 13 keywords.
+- **0 result pages opened.** Synthesis ran on snippets, which truncate
+  lists and hide the categories at the end.
+- **0 taxonomy queries** — nothing containing "types", "chart", or
+  "categories" — until a human supplied category chart images by hand.
+- One short query, `hairline types chart`, returned the full
+  12-category taxonomy on the first page. `hair type chart` returned
+  the complete 1A-4C grid. `skin tone types undertone chart` returned
+  depth and undertone as separate axes immediately.
+
+The search tool was never broken. The questions were. A broad command
+was translated into long queries about one case, so the category system
+around that case never appeared.
+
+Two later rounds show the progression. Under version 1 (categorize,
+deep search, coverage gate), relations between variables were still
+found only after a blueprint, when a human asked. Under version 2,
+with a Phase 0 orientation map naming relations before deep search,
+the same class of relation was caught before the blueprint. The miss
+moved from "the human finds it", to "verification finds it", to "the
+map names it first".
+
+## The five phases
+
+0. **Orient.** A pre-search map, never conclusions: the decision, the
+   vocabulary, who classifies the domain, neighboring systems,
+   relations to verify, forbidden inferences, inclusion and exclusion
+   bounds, budget mode, and a fixed stop rule.
+1. **Categorize.** Short enumeration queries ("X types chart",
+   "X categories", "X classification"). Build the category list before
+   searching any single case. Separate independent axes; never collapse
+   an axis into one label or slider.
+2. **Deep search.** One focused query per category, pages opened not
+   snippets, chart and image search for visual topics, citation
+   chaining, one negative or failure search per system, source
+   appraisal with deduplication, same extraction fields per category.
+3. **Verify relations.** Every Phase 0 relation checked confirmed,
+   refuted, or nuanced. Contradictions resolved by naming their cause.
+   Missing-categories pass. Loop back when a new system appears.
+4. **Coverage gate and report.** Categories found versus covered versus
+   deliberately left out, provenance, freshness, and the counted
+   diagnostic. No coverage list, no spec, however many searches ran.
+
+Plus two hard rules across all phases: every claim carries a status
+(verified, supported, provisional, disputed, and so on) that survives
+handoffs, and at spec-lock the provisional-number count entering
+defaults, tests, or gates must be zero or explicitly reclassified.
+A provisional number that quietly becomes a locked spec blocks the
+lock.
+
+## Install
+
+The core protocol is tool-neutral:
+[`skills/search-unsearchable/SKILL.md`](skills/search-unsearchable/SKILL.md).
+It needs only web search and page reading; image or chart search helps
+for visual topics. Platform notes, each under a minute:
+
+- [Muse](adapters/muse.md)
+- [Claude Code](adapters/claude-code.md)
+- [Any other agent](adapters/generic-agent.md)
+
+Then ask your agent to research something you will build from, and
+check the output shape: Phase 0 map first, category list before single
+cases, coverage gate and diagnostic at the end. The
+[worked example](examples/hairline-taxonomy.md) shows the expected
+shape on the hairline case.
+
+## The counted diagnostic
+
+Every round ends with the same counted fields, so rounds and versions
+stay comparable: searches root versus delegated, median query length,
+stuffed-query count (eight or more keywords), image-chart searches,
+pages opened versus snippet-only claims, categories and axes found,
+relations named in Phase 0 versus discovered after the blueprint,
+coverage and status labels present or absent, human interventions
+needed to expose a miss, defects that reached a blueprint, worker count
+and elapsed time. Unrecorded fields say "not recorded"; counts are
+never estimated, and there is no composite score to hide behind. Full
+field list: [`references/diagnostic.md`](skills/search-unsearchable/references/diagnostic.md).
+`scripts/diagnostic.py` counts a query list mechanically.
+
+## Repository layout
+
+```text
+skills/search-unsearchable/
+  SKILL.md                  core protocol, tool-neutral
+  references/diagnostic.md  counted diagnostic and spec-lock rule
+adapters/                   per-platform install and tool mapping
+examples/                   worked examples
+scripts/diagnostic.py       query-list counter, standard library only
+tests/                      unit tests for the script
+```
+
+Code in this repository is gated in CI by SlopThreshold and the skill
+is scanned by NVIDIA SkillSpector.
+
+## Version
+
+2.2, 2026-12-21. History in [CHANGELOG.md](CHANGELOG.md).
+
+## Licence
+
+To be finalized before public release. This repository is private
+pre-release; no licence is granted yet.
