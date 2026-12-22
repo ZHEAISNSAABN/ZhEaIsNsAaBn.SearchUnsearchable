@@ -163,3 +163,33 @@ Verdict: keep Crawl4AI optional. Install weight is real (about
 JavaScript-shell pages need it. Library route verified locally;
 public-page rescue and the server route remain unverified until a
 normal-network run.
+
+## Crawl4AI home-network server trial (same day, Hassan approved)
+
+Docker stack deployed on the home server (Portainer stack 57,
+image unclecode/crawl4ai:0.9.6 verified on Docker Hub, port
+11235, token in stack env only, 4 GB memory limit, 1 GB shm).
+Image pull and deploy took about 12 minutes; container healthy,
+health endpoint returned version 0.9.6 through Tailscale.
+
+Server results on the pages core could not read, words of
+fit/raw markdown, seconds per page: Reddit 95 words in 3.4s
+(core 0, partial rescue: listing shell text, not full threads);
+Google Maps 9 words in 2.4s (core 20, no rescue: map UI does
+not become text); Amazon 0 words in 1.2s with status 202
+(core 31, bot check page, no rescue); Wikipedia Fitzpatrick
+control 2,264 words in 2.4s (core 1,318, rendered markdown is
+larger and noisier than Trafilatura main content). Server API
+shape verified: results[0].markdown dict with fit_markdown and
+raw_markdown, media images list present, as assumed.
+
+Verdict: server route works and is now verified on a normal
+home network, but rescue value on these shells is weak: one
+partial rescue of three, and rendered output is noisier than
+core on normal pages. Keep Crawl4AI optional, library or
+self-hosted server, for JavaScript-built documentation or app
+pages where rendered text exists; it does not defeat bot checks
+or turn map and listing UIs into evidence. Trafilatura stays
+the main path. Stack left running on the home server for
+further trials; stop or remove it in Portainer (stack
+crawl4ai) when done.

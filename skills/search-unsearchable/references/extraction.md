@@ -109,8 +109,10 @@ fallback alone is a safety net. Author and date metadata returned
 fetch and robots path on a normal network (sandbox proxy DNS
 tripped the non-global guard on 22 of 22 pages). Crawl4AI library
 route verified 2026-12-22 on a local JavaScript page (0 to 154
-words); public pages failed at the sandbox egress proxy, and the
-server route is still untested. Full record in
-docs/extraction-trial-2026-12-22.md. Remaining: the Crawl4AI
-paths against a live server. Rendered output stays provisional
-until that contact.
+words). Server route verified the same day on a home network
+through Tailscale: Reddit partial rescue 0 to 95 words, Google
+Maps and Amazon not rescued (map UI, bot check), rendered
+markdown noisier than core on a normal page. Keep Crawl4AI
+optional for JavaScript-built pages with real rendered text; it
+does not defeat bot checks. Full record in
+docs/extraction-trial-2026-12-22.md.

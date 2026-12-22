@@ -6,6 +6,11 @@ in real research rounds.
 
 ## Unreleased (2.3.0-dev)
 
+- Crawl4AI home-network server trial 2026-12-22: Docker stack
+  verified through Tailscale, Reddit partial rescue 0 to 95
+  words, Maps and Amazon not rescued; keep optional, Trafilatura
+  stays main path.
+
 - Crawl4AI library trial 2026-12-22: install measured (about
   64 packages, Chromium 131.6 MiB download, 722 MB cache), library
   path verified on a local JavaScript page (0 to 154 words), public
