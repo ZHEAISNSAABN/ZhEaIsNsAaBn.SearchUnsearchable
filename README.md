@@ -105,7 +105,9 @@ skills/search-unsearchable/
   SKILL.md                  core protocol, tool-neutral
   references/diagnostic.md  counted diagnostic and spec-lock rule
   references/extraction.md  two-layer page extraction and gap policy
+  references/intake.md      merged anti-stuffed-query intake pipeline
   scripts/extract_page.py   page extractor, core plus optional rendered
+  scripts/query_intake.py   stuffed-query detector, splitter, validator
   scripts/phonetic_orbit.py phonetic orbit expansion for existence search
 adapters/                   per-platform install and tool mapping
 examples/                   worked examples
@@ -116,7 +118,15 @@ tests/                      unit tests for the script
 Code in this repository is gated in CI by SlopThreshold and the skill
 is scanned by NVIDIA SkillSpector.
 
-## Page extraction
+## Intake and extraction pipeline
+
+Stuffed consumer queries are repaired before searching: the bundled
+`scripts/query_intake.py` detects stuffing deterministically, accounts
+for every token, splits against the parent Phase 0 axes when known,
+and routes ambiguous queries to the model under a constrained schema
+whose output the same script validates. Parts inherit the parent map,
+search short queries, and merge at the parent coverage gate. Details:
+[`references/intake.md`](skills/search-unsearchable/references/intake.md).
 
 Opened pages are extracted, not dumped: the bundled
 `scripts/extract_page.py` returns clean markdown with metadata,

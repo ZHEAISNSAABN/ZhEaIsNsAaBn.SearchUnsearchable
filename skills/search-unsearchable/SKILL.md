@@ -310,19 +310,38 @@ safety.
   category system and verified relations, not every paper ever
   published.
 
-## Page extraction
+## Merged intake and extraction pipeline
 
-When you open a page for evidence, extract it instead of reading raw
-page text: run `scripts/extract_page.py <url> --terms "category
-terms" --json`. Core extraction always works with no account or
-server and returns clean markdown, metadata, tables, links, and
-ranked image locators with captions and source-page provenance, so
-chart evidence keeps its origin. A rendered layer for
-JavaScript-built pages is optional and self-hosted only; when it is
-unavailable, the gap is named once with the user's options and core
-continues by default. Blocked, PDF, and OCR-needing pages are named
-gaps, never bypassed, and claims resting on thin extraction are
-provisional at best. Full rules: `references/extraction.md`.
+Consumer queries arrive stuffed: many keywords, several axes, mixed
+intents. Repair them, never search them as written and never reject
+them. Run `scripts/query_intake.py "<query>"` first, with `--axes`
+from the parent Phase 0 map and `--topic` when known. Deterministic
+detection and token accounting come first; every original token lands
+in a part or in `dropped` with a reason, coverage 1.0 or the split is
+refused. When the script returns `needs_model`, the model decomposes
+into axes and intents under the emitted schema (cap 3 to 5 parts, no
+invented parts or tokens) and the result is validated with
+`query_intake.py --validate` before it drives anything. Low
+deterministic confidence routes to the model; it never becomes a
+confident wrong split.
+
+Then the parent topic gets its Phase 0 map first: decision,
+vocabulary, relations. Parts inherit that map and run Phase 0-lite
+(categorize, deep search, verify for their axis only); a part earns
+its own full Phase 0 only when it is its own classification system,
+the loop-back rule. Search each part's short queries, never the
+original string. Opened pages go through `scripts/extract_page.py
+<url> --terms "category terms" --json`: core extraction always works
+with no account or server and returns clean markdown, metadata,
+tables, links, and ranked image locators with captions and
+source-page provenance. The rendered layer for JavaScript-built pages
+is optional and self-hosted only; when unavailable the gap is named
+once with the user's options and core continues. Open pages
+sequentially, not in parallel bursts; rate-limited, blocked, PDF, and
+OCR-needing pages are named gaps, never bypassed, and claims resting
+on thin extraction are provisional at best. Parts merge at the parent
+coverage gate, where relations are verified. Full contract and replay
+evidence: `references/intake.md` and `references/extraction.md`.
 
 ## Phonetic orbit expansion
 

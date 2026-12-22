@@ -6,6 +6,18 @@ in real research rounds.
 
 ## Unreleased (2.3.0-dev)
 
+- Merged intake pipeline: bundled `query_intake.py` detects stuffed
+  consumer queries deterministically, accounts for every token
+  (coverage 1.0 or refused), splits against parent Phase 0 axes, and
+  routes low-confidence queries to model decomposition under a
+  constrained schema validated by the same script. Parts inherit the
+  parent map (Phase 0-lite), search short queries, extract opened
+  pages through `extract_page.py`, and merge at the parent coverage
+  gate. Replay on the five verbatim stuffed queries on record:
+  detection 5 of 5, coverage 1.0, all cold-start queries routed to
+  the model by design. Confidence thresholds authored, not yet
+  calibrated; no live model decomposition validated in a real round
+  yet.
 - Page extraction layer: bundled `extract_page.py` with Trafilatura
   core extraction and a standard-library fallback that never
   hard-fails, deterministic image ranking with figure captions and
