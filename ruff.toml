@@ -1,2 +1,59 @@
-src = ["scripts", "tests"]
-line-length = 100
+src = ["scripts", "tests", "skills/search-unsearchable/scripts"]
+# SlopThreshold Python lint (layer 1): mirrors the guide caps so smells
+# are caught while coding, not in Sonar. ST-PAT-11: complexity <= 15,
+# parameters <= 7. Security family mirrors ST-SEC.
+#
+# EXPLICIT PINNED SELECTION: every rule family below is named on
+# purpose. Never switch to select = ["ALL"] and never add
+# extend-select on top of Ruff's defaults without pinning the full
+# list here first: Ruff 0.16 widened its default selection from 59
+# to 413 rules, so anything left to the defaults changes meaning on
+# a Ruff upgrade. An explicit select makes the gate identical across
+# Ruff versions; a new family is adopted by adding it here, fixing
+# or justifying its findings, in its own change.
+#
+# PIN PARITY: the Ruff version must be the same everywhere it runs -
+# the lockfile (tools/requirements-test.txt, ruff==0.14.5), any
+# pre-commit config, and CI (which installs that lockfile). Bump
+# them together; a version skew between local and CI is a bug.
+line-length = 120
+target-version = "py310"
+
+[lint]
+select = [
+  "E4", "E7", "E9", "F",  # pycodestyle basics + pyflakes, explicit (not defaults)
+  "C901",   # cyclomatic complexity (proxy for the cognitive cap)
+  "PLR0913", # too many arguments
+  "PLR0912", # too many branches
+  "PLR0915", # too many statements
+  "B",      # bugbear: likely bugs
+  "SIM",    # simplifications
+  "S",      # security (bandit); S603 ignored below, house pattern
+  "ASYNC",  # async pitfalls: blocking calls, dangling tasks
+  "DTZ",    # timezone-aware datetimes only
+  "PTH",    # pathlib over os.path
+  "TC",     # typing-only imports under TYPE_CHECKING
+  "PT",     # pytest style (unittest conflicts ignored per-file below)
+  "UP",     # pyupgrade to the target version
+  "RUF",    # Ruff-specific, incl. RUF006 (asyncio task without reference)
+  "I",      # import sorting
+]
+ignore = ["S603"]  # subprocess with list args is the house pattern; S602/S605 still banned
+
+[lint.mccabe]
+max-complexity = 15
+
+[lint.pylint]
+max-args = 7
+max-branches = 15
+max-statements = 60
+
+[lint.per-file-ignores]
+# Tests are unittest house style (CI runs unittest; assertEqual
+# (actual, expected) is mandated), so PT009/PT027 - which demand
+# plain assert / pytest.raises - conflict by design and stay off
+# for tests only. PTH109: tests save/restore the cwd as a str for
+# os.chdir. The rest predate this selection: asserts and fixture
+# literals in tests are not production smells.
+"tests/test_*.py" = ["S101", "PLR0913", "PLR0915", "S105", "S106", "S108",
+                     "PT009", "PT027", "PTH109"]

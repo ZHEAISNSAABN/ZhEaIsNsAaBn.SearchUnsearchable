@@ -20,8 +20,8 @@ Measured on a real project, before this protocol existed:
   of 8 to 13 keywords.
 - **0 result pages opened.** Synthesis ran on snippets, which truncate
   lists and hide the categories at the end.
-- **0 taxonomy queries** — nothing containing "types", "chart", or
-  "categories" — until a human supplied category chart images by hand.
+- **0 taxonomy queries**: nothing containing "types", "chart", or
+  "categories": until a human supplied category chart images by hand.
 - One short query, `hairline types chart`, returned the full
   12-category taxonomy on the first page. `hair type chart` returned
   the complete 1A-4C grid. `skin tone types undertone chart` returned

@@ -1,0 +1,1 @@
+slopthreshold==2.6.1  # SlopThreshold quality gate CLI (zh check in CI)

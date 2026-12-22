@@ -1,0 +1,6 @@
+# Python modules exempt from the zh types strict-on-changed pass
+# (the whole-root project-config run still covers them).
+# One path per line, reason comment required:
+#   legacy/module.py  # untyped vendor shim, tracked in issue 123
+# Ratchet: this list may only shrink. Growth vs the base ref fails
+# zh types; removing an entry always passes.

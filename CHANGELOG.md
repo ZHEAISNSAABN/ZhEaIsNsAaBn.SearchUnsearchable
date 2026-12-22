@@ -4,7 +4,7 @@ SearchUnsearchable, a taxonomy-first search skill for AI agents.
 Versions before public release; dates are when each version was adopted
 in real research rounds.
 
-## 2.2 — 2026-12-21
+## 2.2: 2026-12-21
 
 - Budget modes: knowledge/evidence search has no token cap that may
   truncate coverage; production and tool/model adoption are
@@ -24,7 +24,7 @@ in real research rounds.
 - Diagnostic additions: budget mode, snippet-only and blocked counts,
   status-loss incidents, tool classes searched, licence blockers.
 
-## 2.1 — 2026-12-20
+## 2.1: 2026-12-20
 
 - Standard counted performance diagnostic at the end of every research
   round, same fields every time, "not recorded" instead of estimates,
@@ -34,7 +34,7 @@ in real research rounds.
 - Born from a three-era comparison that came back partial because the
   eras were instrumented differently.
 
-## 2.0 — 2026-12-20
+## 2.0: 2026-12-20
 
 - Phase 0 pre-search orientation added: decision, vocabulary map, who
   classifies the domain, neighboring systems, relations to verify,
@@ -51,7 +51,7 @@ in real research rounds.
   updating. Full systematic-review machinery deliberately left out and
   named in the skill.
 
-## 1.0 — 2026-12-20
+## 1.0: 2026-12-20
 
 - First version, born from a measured failure: 57 keyword-stuffed
   single-case searches, 0 pages opened, no taxonomy queries until

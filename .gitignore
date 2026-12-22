@@ -4,3 +4,5 @@ __pycache__/
 .venv-tools/
 .pytest_cache/
 artifacts/
+
+.ruff_cache/

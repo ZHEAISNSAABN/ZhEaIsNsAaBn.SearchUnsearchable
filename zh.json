@@ -1,0 +1,37 @@
+{
+  "adopt": {
+    "template": "full",
+    "smell": "semi-smelly",
+    "decided_in": "2.6.1",
+    "features": {
+      "gitignore": true,
+      "editorconfig": true,
+      "hooks-wiring": true,
+      "ci-workflows": true,
+      "codeowners": true,
+      "dependabot": true,
+      "baseline": true,
+      "lockfiles": true,
+      "docs": true,
+      "style-guide": true,
+      "skill-install": true,
+      "legacy-warn": false,
+      "package-profile": true,
+      "python-types": true,
+      "licenses": true,
+      "api-diff": true,
+      "deadcode": true,
+      "packaging": true,
+      "complexity": true,
+      "mutation": true,
+      "flaky": true
+    }
+  },
+  "profiles": [
+    {
+      "name": "zheaisnsaabn",
+      "source": "builtin",
+      "copiedVersion": 2
+    }
+  ]
+}

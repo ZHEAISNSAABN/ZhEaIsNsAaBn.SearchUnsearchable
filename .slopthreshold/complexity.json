@@ -1,0 +1,6 @@
+{
+  "max_cyclomatic": 10,
+  "max_depth": 4,
+  "max_length": 80,
+  "allow": []
+}

@@ -34,7 +34,7 @@ Phase 1 enumeration, one short query:
 hairline types chart
 ```
 
-First-page result: a 12-type list — straight, rounded or bell-shaped,
+First-page result: a 12-type list: straight, rounded or bell-shaped,
 widow's peak, M-shaped, triangular, low, middle, high, uneven,
 cowlick, mature, receding. One query, whole system. The same shape
 works across domains: `hair type chart` returns the full 1A-4C grid;

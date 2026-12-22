@@ -312,4 +312,4 @@ orbit/phonetic expansion in the diagnostic. Orbit occupants are
 evidence with source URLs; whether an occupant kills, penalizes, or
 does not matter is the consumer's judgment, never the search's.
 Golden case: Erraseal exact-clean, orbit occupied by AeraSeal and
-Eraseal — exact-only search must never report clean.
+Eraseal: exact-only search must never report clean.
