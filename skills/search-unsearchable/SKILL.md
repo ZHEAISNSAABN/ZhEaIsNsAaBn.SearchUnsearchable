@@ -1,5 +1,7 @@
 ---
 name: search-unsearchable
+allowed-tools: web search, page opening, image search, running bundled scripts (scripts/extract_page.py, scripts/phonetic_orbit.py) on user-provided URLs or files
+permissions: network read of public pages the user or search results name; environment read only for optional CRAWL4AI_BASE_URL and CRAWL4AI_API_TOKEN detection; no writes outside the workspace, no installs, no downloads of images
 description: SearchUnsearchable, a taxonomy-first search skill for AI agents. Use before researching any topic you will design, build, model, or specify from, especially domains with named types, charts, scales, or classifications. Orients first with a Phase 0 map, enumerates the category system with short queries, deep-searches one category at a time opening pages, verifies relations, and ends with a coverage gate and counted diagnostic so whole classes of options are never missed.
 ---
 
@@ -300,6 +302,20 @@ safety.
 - Exhaustive database coverage. This skill aims for the complete
   category system and verified relations, not every paper ever
   published.
+
+## Page extraction
+
+When you open a page for evidence, extract it instead of reading raw
+page text: run `scripts/extract_page.py <url> --terms "category
+terms" --json`. Core extraction always works with no account or
+server and returns clean markdown, metadata, tables, links, and
+ranked image locators with captions and source-page provenance, so
+chart evidence keeps its origin. A rendered layer for
+JavaScript-built pages is optional and self-hosted only; when it is
+unavailable, the gap is named once with the user's options and core
+continues by default. Blocked, PDF, and OCR-needing pages are named
+gaps, never bypassed, and claims resting on thin extraction are
+provisional at best. Full rules: `references/extraction.md`.
 
 ## Phonetic orbit expansion
 

@@ -4,6 +4,18 @@ SearchUnsearchable, a taxonomy-first search skill for AI agents.
 Versions before public release; dates are when each version was adopted
 in real research rounds.
 
+## Unreleased (2.3.0-dev)
+
+- Page extraction layer: bundled `extract_page.py` with Trafilatura
+  core extraction and a standard-library fallback that never
+  hard-fails, deterministic image ranking with figure captions and
+  provenance, robots and private-address safety, and an optional
+  self-hosted Crawl4AI rendered layer for JavaScript-built pages,
+  detected silently and never auto-installed. No managed extraction
+  API; blocked, PDF, and OCR-needing pages are named gaps. Trial
+  gate pending: Crawl4AI paths and a 20-page real-page trial are not
+  yet verified.
+
 ## 2.2: 2026-12-21
 
 - Budget modes: knowledge/evidence search has no token cap that may

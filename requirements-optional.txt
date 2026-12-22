@@ -1,0 +1,2 @@
+trafilatura==2.4.0  # optional core page extraction quality upgrade (Apache-2.0); skill works without it
+crawl4ai==0.9.6  # optional self-hosted rendered extraction for JavaScript-built pages; never auto-installed

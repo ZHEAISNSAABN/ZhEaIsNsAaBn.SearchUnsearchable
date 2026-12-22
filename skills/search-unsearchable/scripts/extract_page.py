@@ -1,0 +1,611 @@
+"""Page extraction for SearchUnsearchable: core first, rendered optional.
+
+Layer 1 (core, always available): Trafilatura when installed, wrapped
+here, with a standard-library HTML fallback when it is not, so the
+skill never hard-fails on a missing optional dependency. The output
+reports which tool actually ran.
+
+Layer 2 (rendered, optional): Crawl4AI, self-hosted only, used only
+when core extraction returns empty or thin content from a JavaScript
+built page. Detection is silent: an importable ``crawl4ai`` package,
+or ``CRAWL4AI_BASE_URL`` plus ``CRAWL4AI_API_TOKEN`` in the
+environment pointing at a server the user runs. This module never
+installs anything, never pulls Docker, and never asks for a token.
+Self-hosted rendering runs JavaScript; it does not solve blocking:
+requests leave from the user's own IP with no proxy or anti-bot
+machinery. Blocked, PDF, and OCR-needing pages are named gaps.
+
+Honesty note: the Crawl4AI paths are implemented against the
+documented shapes but are NOT verified against a live server or a
+live library install in this repository's tests. Their status is
+reported as such in the output gaps when they run.
+
+Safety: robots.txt is respected for fetched URLs with an honest
+user agent, responses are time and size capped, hosts resolving to
+non-global addresses are refused, no login or paywall bypass is
+attempted, and images are returned as locators with provenance,
+never downloaded.
+"""
+
+import argparse
+import datetime
+import html.parser
+import http.client
+import ipaddress
+import json
+import os
+import pathlib
+import re
+import socket
+import sys
+import urllib.parse
+import urllib.robotparser
+
+USER_AGENT = (
+    "SearchUnsearchable/2.2 "
+    "(+https://github.com/ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable)"
+)
+TIMEOUT_SECONDS = 15
+MAX_BYTES = 5_000_000
+THIN_WORD_LIMIT = 80
+CRAWL4AI_PIN = "crawl4ai==0.9.6"
+SKIP_TAGS = {"script", "style", "noscript", "svg", "form", "button"}
+CHROME_TAGS = {"nav", "footer", "header", "aside"}
+BLOCK_TAGS = {"p", "li", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "pre"}
+PENALTY_WORDS = ("icon", "logo", "avatar", "sprite", "pixel", "tracking", "badge", "favicon")
+RENDER_OPTIONS = (
+    "Rendered extraction unavailable. Options, choose once: continue with core "
+    "extraction (default); install the optional extra yourself with "
+    f"pip install {CRAWL4AI_PIN}; or point CRAWL4AI_BASE_URL and "
+    "CRAWL4AI_API_TOKEN at a Crawl4AI server you self-host. Self-hosted "
+    "rendering runs JavaScript but does not solve blocking."
+)
+
+
+class Node:
+    """Minimal DOM node: tag, attributes, children, text chunks."""
+
+    def __init__(self, tag, attrs, parent=None):
+        self.tag = tag
+        self.attrs = dict(attrs)
+        self.parent = parent
+        self.children = []
+        self.text = []
+
+
+class TreeParser(html.parser.HTMLParser):
+    """Build a Node tree; tolerant of real-world broken HTML."""
+
+    VOID = frozenset({"img", "br", "hr", "meta", "link", "input", "source", "wbr", "col"})
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.root = Node("document", {})
+        self.stack = [self.root]
+
+    def handle_starttag(self, tag, attrs):
+        node = Node(tag, attrs, self.stack[-1])
+        self.stack[-1].children.append(node)
+        if tag not in self.VOID:
+            self.stack.append(node)
+
+    def handle_startendtag(self, tag, attrs):
+        self.stack[-1].children.append(Node(tag, attrs, self.stack[-1]))
+
+    def handle_endtag(self, tag):
+        for i in range(len(self.stack) - 1, 0, -1):
+            if self.stack[i].tag == tag:
+                del self.stack[i:]
+                return
+
+    def handle_data(self, data):
+        if data.strip():
+            self.stack[-1].text.append(data.strip())
+
+
+def parse_html(markup):
+    parser = TreeParser()
+    parser.feed(markup)
+    parser.close()
+    return parser.root
+
+
+def walk(node):
+    yield node
+    for child in node.children:
+        yield from walk(child)
+
+
+def node_text(node):
+    parts = list(node.text)
+    for child in node.children:
+        if child.tag not in SKIP_TAGS:
+            parts.append(node_text(child))
+    return " ".join(p for p in parts if p).strip()
+
+
+def first(root, tag):
+    for node in walk(root):
+        if node.tag == tag:
+            return node
+    return None
+
+
+def meta_content(root, names):
+    for node in walk(root):
+        if node.tag == "meta":
+            key = (node.attrs.get("name") or node.attrs.get("property") or "").lower()
+            if key in names and node.attrs.get("content"):
+                return node.attrs["content"].strip()
+    return None
+
+
+def page_metadata(root):
+    title_node = first(root, "title")
+    html_node = first(root, "html")
+    licence = None
+    for node in walk(root):
+        if node.tag == "link" and "license" in (node.attrs.get("rel") or ""):
+            licence = node.attrs.get("href")
+            break
+    return {
+        "title": node_text(title_node) if title_node else meta_content(root, {"og:title"}),
+        "author": meta_content(root, {"author", "article:author"}),
+        "date": meta_content(root, {"article:published_time", "date", "dcterms.date"}),
+        "language": (html_node.attrs.get("lang") if html_node else None),
+        "licence": licence,
+        "main_image": meta_content(root, {"og:image", "twitter:image"}),
+    }
+
+
+def main_scope(root):
+    for tag in ("main", "article"):
+        node = first(root, tag)
+        if node is not None and len(node_text(node).split()) >= 20:
+            return node
+    body = first(root, "body")
+    return body if body is not None else root
+
+
+def in_chrome(node):
+    current = node
+    while current is not None:
+        if current.tag in CHROME_TAGS:
+            return True
+        current = current.parent
+    return False
+
+
+def fallback_markdown(scope):
+    lines = []
+    for node in walk(scope):
+        if node.tag in SKIP_TAGS or in_chrome(node):
+            continue
+        if node.tag in BLOCK_TAGS:
+            text = node_text(node)
+            if not text:
+                continue
+            if node.tag.startswith("h") and len(node.tag) == 2:
+                lines.append("#" * int(node.tag[1]) + " " + text)
+            elif node.tag == "li":
+                lines.append("- " + text)
+            else:
+                lines.append(text)
+    seen = []
+    for line in lines:
+        if line not in seen:
+            seen.append(line)
+    return "\n\n".join(seen)
+
+
+def extract_tables(scope):
+    tables = []
+    for table in walk(scope):
+        if table.tag != "table" or in_chrome(table):
+            continue
+        rows = []
+        for tr in walk(table):
+            if tr.tag == "tr":
+                cells = [node_text(c) for c in tr.children if c.tag in ("td", "th")]
+                if cells:
+                    rows.append(cells)
+        if not rows:
+            continue
+        width = max(len(r) for r in rows)
+        rows = [r + [""] * (width - len(r)) for r in rows]
+        rendered = ["| " + " | ".join(rows[0]) + " |",
+                    "| " + " | ".join(["---"] * width) + " |"]
+        rendered += ["| " + " | ".join(r) + " |" for r in rows[1:]]
+        tables.append("\n".join(rendered))
+    return tables
+
+
+def extract_links(scope, base_url):
+    links, seen = [], set()
+    for node in walk(scope):
+        if node.tag != "a" or in_chrome(node):
+            continue
+        href = node.attrs.get("href") or ""
+        if not href or href.startswith(("#", "javascript:", "mailto:", "tel:")):
+            continue
+        absolute = urllib.parse.urljoin(base_url, href)
+        if absolute in seen:
+            continue
+        seen.add(absolute)
+        links.append({"href": absolute, "text": node_text(node)})
+    return links
+
+
+def largest_srcset(srcset):
+    best, best_width = None, -1
+    for candidate in (srcset or "").split(","):
+        parts = candidate.strip().split()
+        if not parts:
+            continue
+        width = 0
+        if len(parts) > 1 and parts[1].endswith("w"):
+            width = int(parts[1][:-1]) if parts[1][:-1].isdigit() else 0
+        if width >= best_width:
+            best, best_width = parts[0], width
+    return best
+
+
+def figure_caption(node):
+    current = node.parent
+    while current is not None:
+        if current.tag == "figure":
+            caption = first(current, "figcaption")
+            return node_text(caption) if caption else ""
+        current = current.parent
+    return ""
+
+
+def context_text(node):
+    current = node.parent
+    while current is not None and current.tag not in ("figure", "p", "div", "section", "article", "li"):
+        current = current.parent
+    if current is None:
+        return ""
+    return node_text(current)[:300]
+
+
+def image_score(image, terms):
+    haystacks = {
+        "alt": 3, "caption": 3, "context": 1,
+    }
+    score = 0
+    for field, weight in haystacks.items():
+        text = (image.get(field) or "").lower()
+        score += weight * sum(1 for term in terms if term and term in text)
+    filename = urllib.parse.urlparse(image["src"]).path.lower()
+    score += 2 * sum(1 for term in terms if term and term in filename)
+    if image["main_image"]:
+        score += 5
+    if not image["in_chrome"]:
+        score += 2
+    if any(word in filename for word in PENALTY_WORDS):
+        score -= 6
+    width, height = image.get("width"), image.get("height")
+    if width and height and (width <= 2 or height <= 2):
+        score -= 10
+    elif width and width < 64:
+        score -= 4
+    return score
+
+
+def extract_images(root, scope, base_url, main_image_url, terms):
+    images, seen = [], set()
+    scope_ids = {id(n) for n in walk(scope)}
+    for node in walk(root):
+        if node.tag != "img":
+            continue
+        raw = largest_srcset(node.attrs.get("srcset")) or node.attrs.get("src") or ""
+        if not raw or raw.startswith("data:"):
+            continue
+        absolute = urllib.parse.urljoin(base_url, raw)
+        canonical = absolute.split("#")[0]
+        if canonical in seen:
+            continue
+        seen.add(canonical)
+        width = node.attrs.get("width") or ""
+        height = node.attrs.get("height") or ""
+        image = {
+            "src": absolute,
+            "alt": node.attrs.get("alt") or "",
+            "caption": figure_caption(node),
+            "context": context_text(node),
+            "main_image": bool(main_image_url)
+            and urllib.parse.urljoin(base_url, main_image_url) == absolute,
+            "source_page": base_url,
+            "width": int(width) if width.isdigit() else None,
+            "height": int(height) if height.isdigit() else None,
+            "in_chrome": in_chrome(node) or id(node) not in scope_ids,
+        }
+        image["relevance_score"] = image_score(image, terms)
+        images.append(image)
+    if main_image_url:
+        absolute = urllib.parse.urljoin(base_url, main_image_url)
+        if absolute.split("#")[0] not in seen:
+            image = {"src": absolute, "alt": "", "caption": "", "context": "",
+                     "main_image": True, "source_page": base_url,
+                     "width": None, "height": None, "in_chrome": False}
+            image["relevance_score"] = image_score(image, terms)
+            images.append(image)
+    images.sort(key=lambda i: -i["relevance_score"])
+    for image in images:
+        image.pop("width", None)
+        image.pop("height", None)
+        image.pop("in_chrome", None)
+    return images
+
+
+def trafilatura_markdown(markup):
+    """Return (markdown, version) or (None, None) when unavailable."""
+    try:
+        import trafilatura
+    except ImportError:
+        return None, None
+    try:
+        result = trafilatura.extract(
+            markup, output_format="markdown", include_tables=True,
+            include_links=False, include_images=False,
+        )
+    except Exception:  # extraction library failure must not kill core
+        return None, getattr(trafilatura, "__version__", "unknown")
+    return result, getattr(trafilatura, "__version__", "unknown")
+
+
+def is_thin(markdown, markup):
+    words = len((markdown or "").split())
+    if words >= THIN_WORD_LIMIT:
+        return False
+    shell = bool(re.search(r"<noscript|id=[\"'](root|app|__next)[\"']", markup, re.I))
+    return words < THIN_WORD_LIMIT and (shell or words < 20)
+
+
+def crawl4ai_available():
+    if os.environ.get("CRAWL4AI_BASE_URL") and os.environ.get("CRAWL4AI_API_TOKEN"):
+        return "server"
+    try:
+        import crawl4ai  # noqa: F401
+    except ImportError:
+        return None
+    return "library"
+
+
+def crawl4ai_server(url):
+    """POST to the user's self-hosted server. Untested against a live
+    server in this repository; failures become named gaps."""
+    base = os.environ["CRAWL4AI_BASE_URL"].rstrip("/")
+    token = os.environ["CRAWL4AI_API_TOKEN"]
+    body = json.dumps({"urls": [url]}).encode()
+    parts = urllib.parse.urlparse(base + "/crawl")
+    conn_cls = http.client.HTTPSConnection if parts.scheme == "https" else http.client.HTTPConnection
+    conn = conn_cls(parts.hostname, parts.port, timeout=60)
+    try:
+        conn.request("POST", parts.path, body=body, headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {token}",
+        })
+        response = conn.getresponse()
+        payload = json.loads(response.read(MAX_BYTES).decode("utf-8", "replace"))
+    finally:
+        conn.close()
+    results = payload.get("results") or []
+    if not results:
+        return None
+    markdown = results[0].get("markdown") or {}
+    if isinstance(markdown, dict):
+        return markdown.get("fit_markdown") or markdown.get("raw_markdown")
+    return markdown
+
+
+def crawl4ai_library(url):
+    """Run the importable library. Untested against a live install in
+    this repository; failures become named gaps."""
+    import asyncio
+
+    from crawl4ai import AsyncWebCrawler
+
+    async def run():
+        async with AsyncWebCrawler() as crawler:
+            result = await crawler.arun(url=url)
+            markdown = getattr(result, "markdown", None)
+            if markdown is None:
+                return None
+            return getattr(markdown, "fit_markdown", None) or getattr(
+                markdown, "raw_markdown", None) or str(markdown)
+
+    return asyncio.run(run())
+
+
+def rendered_markdown(url, gaps):
+    mode = crawl4ai_available()
+    if mode is None:
+        gaps.append(RENDER_OPTIONS)
+        return None
+    try:
+        result = crawl4ai_server(url) if mode == "server" else crawl4ai_library(url)
+    except Exception as exc:  # optional layer failure is a gap, never fatal
+        gaps.append(f"Crawl4AI {mode} extraction failed ({type(exc).__name__}); "
+                    "core result kept. This path is untested against a live "
+                    "Crawl4AI setup in this repository.")
+        return None
+    if not result:
+        gaps.append("Crawl4AI returned no content; core result kept.")
+        return None
+    gaps.append("Rendered layer used; Crawl4AI path is untested against a "
+                "live setup in this repository, verify before trusting.")
+    return result
+
+
+def extract_html(markup, source_url, terms=(), force_fallback=False, allow_render=True):
+    """Extract one HTML document into the wrapper contract dict."""
+    root = parse_html(markup)
+    scope = main_scope(root)
+    meta = page_metadata(root)
+    gaps = []
+    markdown, version = (None, None) if force_fallback else trafilatura_markdown(markup)
+    if markdown:
+        tool, tool_version = "trafilatura", version
+    else:
+        markdown = fallback_markdown(scope)
+        tool, tool_version = "stdlib-fallback", None
+        if not force_fallback and version is None:
+            gaps.append("Trafilatura not installed; standard-library fallback "
+                        "used. Install the optional extra for higher quality "
+                        "extraction: pip install trafilatura==2.4.0")
+    layer = "core"
+    if allow_render and source_url.startswith(("http://", "https://")) and is_thin(markdown, markup):
+        rendered = rendered_markdown(source_url, gaps)
+        if rendered:
+            markdown, layer, tool, tool_version = rendered, "rendered", "crawl4ai", "0.9.6"
+    words = len(markdown.split())
+    confidence = "high" if words >= THIN_WORD_LIMIT else "low"
+    if words < THIN_WORD_LIMIT:
+        gaps.append(f"Thin content: {words} words extracted; page may be "
+                    "JavaScript built, blocked, or a document needing OCR. "
+                    "Treat claims from it as provisional at best.")
+    return {
+        "source_url": source_url,
+        "final_url": source_url,
+        "fetched_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "title": meta["title"],
+        "author": meta["author"],
+        "date": meta["date"],
+        "language": meta["language"],
+        "licence": meta["licence"],
+        "markdown": markdown,
+        "tables": extract_tables(scope),
+        "links": extract_links(scope, source_url),
+        "images": extract_images(root, scope, source_url, meta["main_image"],
+                                 [t.lower() for t in terms]),
+        "extraction": {
+            "layer": layer,
+            "tool": tool,
+            "version": tool_version,
+            "confidence": confidence,
+            "status": "ok" if confidence == "high" else "thin",
+            "gaps": gaps,
+        },
+    }
+
+
+def validate_public_host(hostname):
+    if not hostname:
+        raise ValueError("URL has no host")
+    infos = socket.getaddrinfo(hostname, None)
+    for info in infos:
+        address = ipaddress.ip_address(info[4][0])
+        if not address.is_global:
+            raise ValueError(f"refusing non-global address for {hostname}: {address}")
+
+
+def http_get(url):
+    parts = urllib.parse.urlparse(url)
+    if parts.scheme not in ("http", "https"):
+        raise ValueError(f"unsupported scheme: {parts.scheme}")
+    validate_public_host(parts.hostname)
+    conn_cls = http.client.HTTPSConnection if parts.scheme == "https" else http.client.HTTPConnection
+    conn = conn_cls(parts.hostname, parts.port, timeout=TIMEOUT_SECONDS)
+    path = parts.path or "/"
+    if parts.query:
+        path += "?" + parts.query
+    try:
+        conn.request("GET", path, headers={"User-Agent": USER_AGENT,
+                                           "Accept": "text/html,application/xhtml+xml"})
+        response = conn.getresponse()
+        body = response.read(MAX_BYTES + 1)
+        return response.status, dict(response.getheaders()), body
+    finally:
+        conn.close()
+
+
+def robots_allowed(url):
+    parts = urllib.parse.urlparse(url)
+    robots_url = urllib.parse.urlunparse((parts.scheme, parts.netloc, "/robots.txt", "", "", ""))
+    try:
+        status, _headers, body = http_get(robots_url)
+    except (OSError, ValueError):
+        return True
+    if status != 200:
+        return True
+    parser = urllib.robotparser.RobotFileParser()
+    parser.parse(body.decode("utf-8", "replace").splitlines())
+    return parser.can_fetch(USER_AGENT, url)
+
+
+def fetch_url(url):
+    """Fetch with robots, redirect, size, and address safety. Returns
+    (final_url, html_text, gap_or_none)."""
+    if not robots_allowed(url):
+        return url, "", "robots.txt disallows this URL for our user agent; not fetched."
+    current = url
+    for _ in range(4):
+        status, headers, body = http_get(current)
+        if status in (301, 302, 303, 307, 308) and headers.get("Location"):
+            current = urllib.parse.urljoin(current, headers["Location"])
+            if not robots_allowed(current):
+                return current, "", "Redirect target disallowed by robots.txt; not fetched."
+            continue
+        if status != 200:
+            return current, "", f"HTTP {status}; page not extracted. Blocked or "
+            "missing pages are named gaps, never bypassed."
+        if len(body) > MAX_BYTES:
+            return current, "", "Response exceeded size cap; not extracted."
+        content_type = headers.get("Content-Type", "")
+        if "pdf" in content_type:
+            return current, "", "PDF response; extraction layer does not parse "
+            "PDF or OCR. Named gap."
+        return current, body.decode("utf-8", "replace"), None
+    return current, "", "Too many redirects; not extracted."
+
+
+def extract_url(url, terms=(), force_fallback=False):
+    final_url, markup, gap = fetch_url(url)
+    if gap:
+        result = extract_html("", url, terms, force_fallback=True, allow_render=False)
+        result["final_url"] = final_url
+        result["extraction"]["status"] = "blocked"
+        result["extraction"]["confidence"] = "none"
+        result["extraction"]["gaps"] = [gap]
+        return result
+    result = extract_html(markup, url, terms, force_fallback=force_fallback)
+    result["final_url"] = final_url
+    return result
+
+
+def extract_file(path, terms=(), force_fallback=False, source_url=None):
+    markup = pathlib.Path(path).read_text(encoding="utf-8", errors="replace")
+    return extract_html(markup, source_url or pathlib.Path(path).as_uri(),
+                        terms, force_fallback=force_fallback, allow_render=False)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("target", help="URL or local HTML file")
+    parser.add_argument("--terms", default="", help="category terms for image ranking")
+    parser.add_argument("--json", action="store_true", help="emit the full JSON contract")
+    parser.add_argument("--force-fallback", action="store_true",
+                        help="skip Trafilatura even when installed")
+    args = parser.parse_args(argv)
+    terms = args.terms.split()
+    try:
+        if args.target.startswith(("http://", "https://")):
+            result = extract_url(args.target, terms, force_fallback=args.force_fallback)
+        else:
+            result = extract_file(args.target, terms, force_fallback=args.force_fallback)
+    except (OSError, ValueError) as exc:
+        print(f"extract_page: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+    else:
+        print(result["markdown"])
+        for gap in result["extraction"]["gaps"]:
+            print(f"gap: {gap}", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

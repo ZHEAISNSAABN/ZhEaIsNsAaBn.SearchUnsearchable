@@ -1,0 +1,11 @@
+SearchUnsearchable
+Copyright (c) 2026 Hassan Mohamed Ragai (ZhEaIsNsAaBn)
+Licensed under the MIT License; see LICENSE.
+
+Optional rendered extraction integrates with Crawl4AI, which is not
+bundled with this product and is installed or self-hosted by the user.
+
+This product includes software developed by UncleCode (https://x.com/unclecode) as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).
+
+Optional core extraction can use Trafilatura (Apache License 2.0),
+installed by the user; it is not bundled with this product.

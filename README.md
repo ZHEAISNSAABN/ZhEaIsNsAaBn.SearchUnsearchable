@@ -104,6 +104,9 @@ field list: [`references/diagnostic.md`](skills/search-unsearchable/references/d
 skills/search-unsearchable/
   SKILL.md                  core protocol, tool-neutral
   references/diagnostic.md  counted diagnostic and spec-lock rule
+  references/extraction.md  two-layer page extraction and gap policy
+  scripts/extract_page.py   page extractor, core plus optional rendered
+  scripts/phonetic_orbit.py phonetic orbit expansion for existence search
 adapters/                   per-platform install and tool mapping
 examples/                   worked examples
 scripts/diagnostic.py       query-list counter, standard library only
@@ -112,6 +115,22 @@ tests/                      unit tests for the script
 
 Code in this repository is gated in CI by SlopThreshold and the skill
 is scanned by NVIDIA SkillSpector.
+
+## Page extraction
+
+Opened pages are extracted, not dumped: the bundled
+`scripts/extract_page.py` returns clean markdown with metadata,
+tables, links, and ranked image locators carrying captions and
+source-page provenance. Core extraction always works with no account
+or server (Trafilatura when installed, standard-library fallback
+otherwise, and the output says which ran). An optional rendered
+layer for JavaScript-built pages uses self-hosted Crawl4AI only,
+detected silently, never auto-installed; when unavailable the gap is
+named once and core continues. No managed extraction API, no
+credits: blocked, PDF, and OCR-needing pages are named gaps. Details:
+[`references/extraction.md`](skills/search-unsearchable/references/extraction.md).
+
+This product includes software developed by UncleCode (https://x.com/unclecode) as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).
 
 ## Version
 
