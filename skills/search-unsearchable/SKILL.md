@@ -1,7 +1,7 @@
 ---
 name: search-unsearchable
-allowed-tools: web search, page opening, image search, running bundled scripts (scripts/extract_page.py, scripts/phonetic_orbit.py) on user-provided URLs or files
-permissions: network read of public pages the user or search results name; environment read only for optional CRAWL4AI_BASE_URL and CRAWL4AI_API_TOKEN detection; no writes outside the workspace, no installs, no downloads of images
+allowed-tools: "web search, page opening, image search, running bundled scripts (scripts/extract_page.py, scripts/phonetic_orbit.py) on user-provided URLs or files"
+permissions: "network read of public pages the user or search results name; environment read only for optional CRAWL4AI_BASE_URL and CRAWL4AI_API_TOKEN detection; no writes outside the workspace, no installs, no downloads of images"
 description: SearchUnsearchable, a taxonomy-first search skill for AI agents. Use before researching any topic you will design, build, model, or specify from, especially domains with named types, charts, scales, or classifications. Orients first with a Phase 0 map, enumerates the category system with short queries, deep-searches one category at a time opening pages, verifies relations, and ends with a coverage gate and counted diagnostic so whole classes of options are never missed.
 ---
 
