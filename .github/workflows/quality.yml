@@ -42,7 +42,7 @@ jobs:
       # CVEs land against unchanged code.
       - name: Dependency audit (pip-audit, pinned)
         run: |
-          python3 -m pip install --quiet pip-audit==2.7.3
+          python3 -m pip install pip-audit==2.7.3
           if [ -f requirements.txt ]; then
             python3 -m pip-audit -r requirements.txt
           elif grep -q '^\[project\]' pyproject.toml 2>/dev/null; then
