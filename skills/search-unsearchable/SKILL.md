@@ -300,3 +300,16 @@ safety.
 - Exhaustive database coverage. This skill aims for the complete
   category system and verified relations, not every paper ever
   published.
+
+## Phonetic orbit expansion
+
+Exact search finding nothing does not prove absence: the same sound may
+exist under another spelling. When the task is existence, collision, or
+"is this already taken" (brand names, product names, handles), expand
+before concluding: run `scripts/phonetic_orbit.py <name>` and search
+every orbit variant, not only the exact form. Flag the round as
+orbit/phonetic expansion in the diagnostic. Orbit occupants are
+evidence with source URLs; whether an occupant kills, penalizes, or
+does not matter is the consumer's judgment, never the search's.
+Golden case: Erraseal exact-clean, orbit occupied by AeraSeal and
+Eraseal — exact-only search must never report clean.
