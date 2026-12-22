@@ -178,7 +178,7 @@ def intake(query: str, axes: list[str] | None = None,
             "short_queries": short_queries(text, chunk, axis),
         })
 
-    accounted = Counter()
+    accounted: Counter[str] = Counter()
     for part in parts:
         accounted.update(part["tokens"])
     accounted.update(d["token"] for d in dropped)
