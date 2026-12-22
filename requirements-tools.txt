@@ -1,1 +1,2 @@
 slopthreshold==2.6.1  # SlopThreshold quality gate CLI (zh check in CI)
+ruff==0.17.8  # layer 1 Python lint in quality CI
