@@ -1,0 +1,1 @@
+trafilatura==2.4.0  # main-path page extraction (Apache-2.0); stdlib fallback runs without it

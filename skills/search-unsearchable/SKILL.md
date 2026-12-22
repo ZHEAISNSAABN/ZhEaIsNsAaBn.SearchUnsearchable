@@ -7,7 +7,6 @@ allowed-tools:
   - bundled scripts
 permissions:
   - network
-  - env
   - file_read
 description: SearchUnsearchable, a taxonomy-first search skill for AI agents. Use before researching any topic you will design, build, model, or specify from, especially domains with named types, charts, scales, or classifications. Orients first with a Phase 0 map, enumerates the category system with short queries, deep-searches one category at a time opening pages, verifies relations, and ends with a coverage gate and counted diagnostic so whole classes of options are never missed.
 ---
@@ -331,12 +330,12 @@ vocabulary, relations. Parts inherit that map and run Phase 0-lite
 its own full Phase 0 only when it is its own classification system,
 the loop-back rule. Search each part's short queries, never the
 original string. Opened pages go through `scripts/extract_page.py
-<url> --terms "category terms" --json`: core extraction always works
-with no account or server and returns clean markdown, metadata,
-tables, links, and ranked image locators with captions and
-source-page provenance. The rendered layer for JavaScript-built pages
-is optional and self-hosted only; when unavailable the gap is named
-once with the user's options and core continues. Open pages
+<url> --terms "category terms" --json`: Trafilatura is the main
+path (`pip install -r requirements.txt`, one command, user-run);
+without it a standard-library fallback runs at lower quality and
+says so. It returns clean markdown, metadata, tables, links, and
+ranked image locators with captions and source-page provenance.
+JavaScript-built pages are named gaps, not rendered. Open pages
 sequentially, not in parallel bursts; rate-limited, blocked, PDF, and
 OCR-needing pages are named gaps, never bypassed, and claims resting
 on thin extraction are provisional at best. Parts merge at the parent

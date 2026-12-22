@@ -1,24 +1,16 @@
-"""Page extraction for SearchUnsearchable: core first, rendered optional.
+"""Page extraction for SearchUnsearchable: Trafilatura main path.
 
-Layer 1 (core, always available): Trafilatura when installed, wrapped
-here, with a standard-library HTML fallback when it is not, so the
-skill never hard-fails on a missing optional dependency. The output
-reports which tool actually ran.
+Main path: Trafilatura (pinned in requirements.txt), wrapped here.
+A standard-library HTML fallback runs when it is not installed, so
+the skill never hard-fails; the output reports which tool ran and
+fallback results carry a named gap. This module never installs
+anything.
 
-Layer 2 (rendered, optional): Crawl4AI, self-hosted only, used only
-when core extraction returns empty or thin content from a JavaScript
-built page. Detection is silent: an importable ``crawl4ai`` package,
-or ``CRAWL4AI_BASE_URL`` plus ``CRAWL4AI_API_TOKEN`` in the
-environment pointing at a server the user runs. This module never
-installs anything, never pulls Docker, and never asks for a token.
-Self-hosted rendering runs JavaScript; it does not solve blocking:
-requests leave from the user's own IP with no proxy or anti-bot
-machinery. Blocked, PDF, and OCR-needing pages are named gaps.
-
-Honesty note: the Crawl4AI paths are implemented against the
-documented shapes but are NOT verified against a live server or a
-live library install in this repository's tests. Their status is
-reported as such in the output gaps when they run.
+JavaScript-built, blocked, PDF, and OCR-needing pages are named
+gaps with provisional status, never bypassed. A rendered-browser
+layer was trialled 2026-12-22 and dropped after adding no accurate
+facts beyond this core on real consumer searches; the record is in
+docs/extraction-trial-2026-12-22.md.
 
 Safety: robots.txt is respected for fetched URLs with an honest
 user agent, responses are time and size capped, hosts resolving to
@@ -33,7 +25,6 @@ import html.parser
 import http.client
 import ipaddress
 import json
-import os
 import pathlib
 import re
 import socket
@@ -48,17 +39,14 @@ USER_AGENT = (
 TIMEOUT_SECONDS = 15
 MAX_BYTES = 5_000_000
 THIN_WORD_LIMIT = 80
-CRAWL4AI_PIN = "crawl4ai==0.9.6"
 SKIP_TAGS = {"script", "style", "noscript", "svg", "form", "button"}
 CHROME_TAGS = {"nav", "footer", "header", "aside"}
 BLOCK_TAGS = {"p", "li", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "pre"}
 PENALTY_WORDS = ("icon", "logo", "avatar", "sprite", "pixel", "tracking", "badge", "favicon")
-RENDER_OPTIONS = (
-    "Rendered extraction unavailable. Options, choose once: continue with core "
-    "extraction (default); install the optional extra yourself with "
-    f"pip install {CRAWL4AI_PIN}; or point CRAWL4AI_BASE_URL and "
-    "CRAWL4AI_API_TOKEN at a Crawl4AI server you self-host. Self-hosted "
-    "rendering runs JavaScript but does not solve blocking."
+JS_GAP = (
+    "Page needs JavaScript rendering, which this extractor does not "
+    "do; content not extracted. Treat claims from it as provisional "
+    "at best and name it as a gap in the coverage report."
 )
 
 
@@ -140,6 +128,40 @@ def meta_content(root, names):
     return None
 
 
+def json_ld_value(root, keys):
+    """First string value for keys in JSON-LD script blocks, or None."""
+    import json as _json
+
+    def search(obj):
+        if isinstance(obj, dict):
+            for key in keys:
+                value = obj.get(key)
+                if isinstance(value, str) and value.strip():
+                    return value.strip()
+                if isinstance(value, dict) and isinstance(value.get("name"), str):
+                    return value["name"].strip()
+            for value in obj.values():
+                found = search(value)
+                if found:
+                    return found
+        elif isinstance(obj, list):
+            for item in obj:
+                found = search(item)
+                if found:
+                    return found
+        return None
+
+    for node in walk(root):
+        if node.tag == "script" and "ld+json" in (node.attrs.get("type") or ""):
+            try:
+                found = search(_json.loads(node_text(node)))
+            except Exception:
+                found = None
+            if found:
+                return found
+    return None
+
+
 def page_metadata(root):
     title_node = first(root, "title")
     html_node = first(root, "html")
@@ -150,8 +172,14 @@ def page_metadata(root):
             break
     return {
         "title": node_text(title_node) if title_node else meta_content(root, {"og:title"}),
-        "author": meta_content(root, {"author", "article:author"}),
-        "date": meta_content(root, {"article:published_time", "date", "dcterms.date"}),
+        "author": meta_content(root, {"author", "article:author",
+                                      "dc.creator", "dcterms.creator",
+                                      "parsely-author", "twitter:creator"})
+                  or json_ld_value(root, ("author",)),
+        "date": meta_content(root, {"article:published_time", "date",
+                                    "dcterms.date", "dc.date",
+                                    "parsely-pub-date", "pubdate"})
+                or json_ld_value(root, ("datePublished", "dateCreated")),
         "language": (html_node.attrs.get("lang") if html_node else None),
         "licence": licence,
         "main_image": meta_content(root, {"og:image", "twitter:image"}),
@@ -363,85 +391,8 @@ def is_thin(markdown, markup):
     return words < THIN_WORD_LIMIT and (shell or words < 20)
 
 
-def crawl4ai_available():
-    if os.environ.get("CRAWL4AI_BASE_URL") and os.environ.get("CRAWL4AI_API_TOKEN"):
-        return "server"
-    try:
-        import crawl4ai  # noqa: F401
-    except ImportError:
-        return None
-    return "library"
 
-
-def crawl4ai_server(url):
-    """POST to the user's self-hosted server. Untested against a live
-    server in this repository; failures become named gaps."""
-    base = os.environ["CRAWL4AI_BASE_URL"].rstrip("/")
-    token = os.environ["CRAWL4AI_API_TOKEN"]
-    body = json.dumps({"urls": [url]}).encode()
-    parts = urllib.parse.urlparse(base + "/crawl")
-    conn_cls = http.client.HTTPSConnection if parts.scheme == "https" else http.client.HTTPConnection
-    conn = conn_cls(parts.hostname, parts.port, timeout=60)
-    try:
-        conn.request("POST", parts.path, body=body, headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {token}",
-        })
-        response = conn.getresponse()
-        payload = json.loads(response.read(MAX_BYTES).decode("utf-8", "replace"))
-    finally:
-        conn.close()
-    results = payload.get("results") or []
-    if not results:
-        return None
-    markdown = results[0].get("markdown") or {}
-    if isinstance(markdown, dict):
-        return markdown.get("fit_markdown") or markdown.get("raw_markdown")
-    return markdown
-
-
-def crawl4ai_library(url):
-    """Run the importable library. Verified live 2026-12-22 against a
-    local JavaScript page (0 to 154 words); public pages in the trial
-    sandbox failed at the egress proxy, not in extraction. Failures
-    become named gaps."""
-    import asyncio
-
-    from crawl4ai import AsyncWebCrawler
-
-    async def run():
-        async with AsyncWebCrawler() as crawler:
-            result = await crawler.arun(url=url)
-            markdown = getattr(result, "markdown", None)
-            if markdown is None:
-                return None
-            return getattr(markdown, "fit_markdown", None) or getattr(
-                markdown, "raw_markdown", None) or str(markdown)
-
-    return asyncio.run(run())
-
-
-def rendered_markdown(url, gaps):
-    mode = crawl4ai_available()
-    if mode is None:
-        gaps.append(RENDER_OPTIONS)
-        return None
-    try:
-        result = crawl4ai_server(url) if mode == "server" else crawl4ai_library(url)
-    except Exception as exc:  # optional layer failure is a gap, never fatal
-        gaps.append(f"Crawl4AI {mode} extraction failed ({type(exc).__name__}); "
-                    "core result kept. This path is untested against a live "
-                    "Crawl4AI setup in this repository.")
-        return None
-    if not result:
-        gaps.append("Crawl4AI returned no content; core result kept.")
-        return None
-    gaps.append("Rendered layer used; Crawl4AI library path verified "
-                "2026-12-22, server path untested, verify before trusting.")
-    return result
-
-
-def extract_html(markup, source_url, terms=(), force_fallback=False, allow_render=True):
+def extract_html(markup, source_url, terms=(), force_fallback=False):
     """Extract one HTML document into the wrapper contract dict."""
     root = parse_html(markup)
     scope = main_scope(root)
@@ -455,13 +406,11 @@ def extract_html(markup, source_url, terms=(), force_fallback=False, allow_rende
         tool, tool_version = "stdlib-fallback", None
         if not force_fallback and version is None:
             gaps.append("Trafilatura not installed; standard-library fallback "
-                        "used. Install the optional extra for higher quality "
-                        "extraction: pip install trafilatura==2.4.0")
+                        "used at lower quality. Main path install: "
+                        "pip install -r requirements.txt")
     layer = "core"
-    if allow_render and source_url.startswith(("http://", "https://")) and is_thin(markdown, markup):
-        rendered = rendered_markdown(source_url, gaps)
-        if rendered:
-            markdown, layer, tool, tool_version = rendered, "rendered", "crawl4ai", "0.9.6"
+    if is_thin(markdown, markup):
+        gaps.append(JS_GAP)
     words = len(markdown.split())
     confidence = "high" if words >= THIN_WORD_LIMIT else "low"
     if words < THIN_WORD_LIMIT:
@@ -566,7 +515,7 @@ def fetch_url(url):
 def extract_url(url, terms=(), force_fallback=False):
     final_url, markup, gap = fetch_url(url)
     if gap:
-        result = extract_html("", url, terms, force_fallback=True, allow_render=False)
+        result = extract_html("", url, terms, force_fallback=True)
         result["final_url"] = final_url
         result["extraction"]["status"] = "blocked"
         result["extraction"]["confidence"] = "none"
@@ -580,7 +529,7 @@ def extract_url(url, terms=(), force_fallback=False):
 def extract_file(path, terms=(), force_fallback=False, source_url=None):
     markup = pathlib.Path(path).read_text(encoding="utf-8", errors="replace")
     return extract_html(markup, source_url or pathlib.Path(path).as_uri(),
-                        terms, force_fallback=force_fallback, allow_render=False)
+                        terms, force_fallback=force_fallback)
 
 
 def main(argv=None):

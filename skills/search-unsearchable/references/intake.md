@@ -31,7 +31,7 @@ decides what an opened page actually says.
    (for example `<part> types chart`, `<part> categories`), never the
    original stuffed string.
 6. **Extraction.** Opened pages go through `scripts/extract_page.py`
-   (core always available, optional self-hosted rendered layer; see
+   (Trafilatura main path, stdlib fallback; see
    `references/extraction.md`). Open pages sequentially, not in a
    parallel burst: rate-limited (HTTP 429) pages become named gaps in
    the coverage report, never snippet-only claims dressed as findings.
@@ -112,4 +112,4 @@ Phase 0 supplies real axes to match against.
 Untested remainder: no live model decomposition has been run through
 `--validate` in a real round yet, confidence thresholds are authored,
 not calibrated, and the extraction half still carries its own trial
-gate (live Crawl4AI contact and the 20-page real-page trial).
+gate, closed 2026-12-22: see docs/extraction-trial-2026-12-22.md).

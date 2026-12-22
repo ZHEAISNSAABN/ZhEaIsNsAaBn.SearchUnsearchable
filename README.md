@@ -104,9 +104,9 @@ field list: [`references/diagnostic.md`](skills/search-unsearchable/references/d
 skills/search-unsearchable/
   SKILL.md                  core protocol, tool-neutral
   references/diagnostic.md  counted diagnostic and spec-lock rule
-  references/extraction.md  two-layer page extraction and gap policy
+  references/extraction.md  page extraction and gap policy
   references/intake.md      merged anti-stuffed-query intake pipeline
-  scripts/extract_page.py   page extractor, core plus optional rendered
+  scripts/extract_page.py   page extractor, Trafilatura main path
   scripts/query_intake.py   stuffed-query detector, splitter, validator
   scripts/phonetic_orbit.py phonetic orbit expansion for existence search
 adapters/                   per-platform install and tool mapping
@@ -131,16 +131,17 @@ search short queries, and merge at the parent coverage gate. Details:
 Opened pages are extracted, not dumped: the bundled
 `scripts/extract_page.py` returns clean markdown with metadata,
 tables, links, and ranked image locators carrying captions and
-source-page provenance. Core extraction always works with no account
-or server (Trafilatura when installed, standard-library fallback
-otherwise, and the output says which ran). An optional rendered
-layer for JavaScript-built pages uses self-hosted Crawl4AI only,
-detected silently, never auto-installed; when unavailable the gap is
-named once and core continues. No managed extraction API, no
-credits: blocked, PDF, and OCR-needing pages are named gaps. Details:
+source-page provenance. Trafilatura is the main path, one command:
+`pip install -r requirements.txt`. Without it a standard-library
+fallback runs at lower quality and the output says which ran. No
+account, no server, no managed extraction API, no credits:
+JavaScript-built, blocked, PDF, and OCR-needing pages are named
+gaps. A rendered-browser layer was trialled 2026-12-22 and dropped
+after adding no accurate facts beyond the core on real consumer
+searches; evidence in
+[docs/extraction-trial-2026-12-22.md](docs/extraction-trial-2026-12-22.md).
+Details:
 [`references/extraction.md`](skills/search-unsearchable/references/extraction.md).
-
-This product includes software developed by UncleCode (https://x.com/unclecode) as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).
 
 ## Version
 

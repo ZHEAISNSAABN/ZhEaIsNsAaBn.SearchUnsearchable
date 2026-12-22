@@ -1,7 +1,6 @@
 import importlib.util
 import pathlib
 import unittest
-from unittest import mock
 
 SCRIPT = (pathlib.Path(__file__).resolve().parents[1]
           / "skills" / "search-unsearchable" / "scripts" / "extract_page.py")
@@ -53,7 +52,7 @@ THIN_SHELL = """<!DOCTYPE html><html><head><title>App</title></head>
 class FallbackExtractionTests(unittest.TestCase):
     def extract(self, markup=PAGE, terms=("hairline", "chart")):
         return extract_page.extract_html(
-            markup, BASE, terms=terms, force_fallback=True, allow_render=False)
+            markup, BASE, terms=terms, force_fallback=True)
 
     def test_nav_and_footer_removed(self):
         result = self.extract()
@@ -112,16 +111,25 @@ class FallbackExtractionTests(unittest.TestCase):
         self.assertEqual(result["extraction"]["layer"], "core")
         self.assertEqual(result["extraction"]["confidence"], "high")
 
-    def test_thin_js_shell_names_gap_and_options(self):
-        with mock.patch.object(extract_page, "crawl4ai_available",
-                               return_value=None):
-            result = extract_page.extract_html(
-                THIN_SHELL, "https://example.org/app", force_fallback=True)
+    def test_thin_js_shell_names_gap(self):
+        result = extract_page.extract_html(
+            THIN_SHELL, "https://example.org/app", force_fallback=True)
         gaps = " ".join(result["extraction"]["gaps"])
         self.assertEqual(result["extraction"]["status"], "thin")
         self.assertIn("Thin content", gaps)
-        self.assertIn("crawl4ai==0.9.6", gaps)
-        self.assertIn("does not solve blocking", gaps)
+        self.assertIn("needs JavaScript rendering", gaps)
+        self.assertIn("provisional", gaps)
+
+    def test_author_date_from_json_ld(self):
+        html = ("<html><head><title>T</title>"
+                '<script type="application/ld+json">'
+                '{"@type":"Article","author":{"name":"Jane Doe"},'
+                '"datePublished":"2026-01-02"}</script></head>'
+                "<body><main>" + "<p>word </p>" * 30 + "</main></body></html>")
+        result = extract_page.extract_html(
+            html, "https://example.org/a", force_fallback=True)
+        self.assertEqual(result["author"], "Jane Doe")
+        self.assertEqual(result["date"], "2026-01-02")
 
 
 class SafetyTests(unittest.TestCase):

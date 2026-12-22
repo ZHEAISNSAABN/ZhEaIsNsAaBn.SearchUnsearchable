@@ -193,3 +193,25 @@ or turn map and listing UIs into evidence. Trafilatura stays
 the main path. Stack left running on the home server for
 further trials; stop or remove it in Portainer (stack
 crawl4ai) when done.
+
+## Real-data comparative trial, same day
+
+Three stubborn consumer topics, intake gate run on each stuffed
+query first (all stuffed, token coverage 1.0, routed to model
+decomposition), then top pages extracted both ways: Option 1
+Trafilatura core versus Crawl4AI home server through Tailscale.
+
+| Page | Core words | Rendered words | Added accurate facts |
+| --- | ---: | ---: | --- |
+| InstaMAT system requirements | 255, 2 tables | 0 | none; rendered empty, core kept 8/16 GB RAM and GTX 1060 rows |
+| InstaMAT Pioneer licence | 774 | 1,054 | none; extra is navigation and footer noise, same $100,000 cap and attribution facts |
+| InstaMAT pricing | 2,651, 51 images | 11 | none; rendered hit a browser-check page, core kept Pioneer/Indie pricing facts |
+| three.js manual fundamentals | 3, thin | 284 | navigation index only, no fundamentals article content |
+
+Verdict: on real consumer searches Crawl4AI added no accurate
+data beyond Option 1 on any of four pages, failed or was
+blocked on two, and added noise or navigation on the other
+two. Per the keep-if-helps rule: drop recommendation. Remove
+the optional rendered layer and the home stack, or keep only
+as a documented unproven option if Hassan prefers; evidence
+does not justify the heavy adoption.

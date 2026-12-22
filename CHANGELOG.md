@@ -6,6 +6,18 @@ in real research rounds.
 
 ## Unreleased (2.3.0-dev)
 
+- Dropped the Crawl4AI rendered layer 2026-12-22 after library,
+  home-network server, and real-data comparative trials added no
+  accurate facts beyond Trafilatura; home stack removed.
+  Trafilatura is the declared main path in requirements.txt,
+  stdlib fallback is the safety net, JavaScript-built and blocked
+  pages are named gaps. Trial history kept in
+  docs/extraction-trial-2026-12-22.md.
+
+- Real-data comparative trial 2026-12-22: Crawl4AI added no
+  accurate facts beyond Trafilatura on 4 stubborn consumer
+  pages; drop recommendation for the rendered layer.
+
 - Crawl4AI home-network server trial 2026-12-22: Docker stack
   verified through Tailscale, Reddit partial rescue 0 to 95
   words, Maps and Amazon not rescued; keep optional, Trafilatura
