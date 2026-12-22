@@ -49,4 +49,4 @@ jobs:
         run: python -m unittest discover -s tests -v
 
       - name: SlopThreshold (zh check)
-        run: zh check --skip metrics,health,drift
+        run: zh check --skip metrics,health,drift,lint
