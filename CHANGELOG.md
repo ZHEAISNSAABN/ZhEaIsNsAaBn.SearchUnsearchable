@@ -6,6 +6,18 @@ in real research rounds.
 
 ## Unreleased (2.3.0-dev)
 
+- Depth parameter: recursion layers 1 to 4, default 2 knowledge
+  and 1 tool/production, saturation stop, per-layer caps,
+  sequential opens, offer-more-depth rule at the coverage gate,
+  depth above 4 refused without recorded re-approval.
+  `references/depth.md` with labelled hairline depth 2 replay.
+- Async backbone reporting: immediate notifications at phase
+  boundaries and gap/provisional/blocked/saturation events,
+  recorded as round log events; `round_log.py tail --follow`
+  prints events as appended. Push depends on host runtime.
+- Round log depth field on query/page/event, summary reports
+  max depth reached, events by depth, saturation stops.
+
 - Provisional ledger: bundled `provisional_ledger.py` (standard
   library only) records every provisional claim with value, source
   URL, owner, clear condition, and due date in a JSON ledger

@@ -74,6 +74,14 @@ jurisdiction/language/platform, and appearance, each with relations
 to verify and a cross-axis interaction prompt. See
 [`references/axis-packs.md`](skills/search-unsearchable/references/axis-packs.md).
 
+## Depth and backbone reporting
+
+Depth 1 to 4 recursion layers, default 2 for knowledge research,
+saturation stop and per-layer caps at every depth, sequential
+page opens. Events are reported as they happen and logged;
+`round_log.py tail --follow` watches a round live. See
+[`references/depth.md`](skills/search-unsearchable/references/depth.md).
+
 ## Provisional ledger, spend gate, round log
 
 Status in prose gets lost, so three bundled scripts carry the

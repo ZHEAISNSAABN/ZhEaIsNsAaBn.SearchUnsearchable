@@ -53,6 +53,43 @@ parts with separate stop rules.
   checked; budget chooses among verified options, it does not excuse
   unverified claims.
 
+## Depth parameter
+
+Depth is recursion layers of categorize then deep search per
+category showing sub-structure. Default depth 2 in
+knowledge/evidence mode; depth 1 in tool/model selection and
+production modes unless the user raises it. The user may set any
+depth from 1 to 4, declared in the Phase 0 map. Depth above 4 is
+refused with the plain reason: saturation, rate limits, and
+diminishing returns cap recursion, and depth 10 or 40 would not
+return ten or forty times the accurate data. Exceeding the cap
+needs explicit re-approval per round, recorded in the map.
+
+Guards depth never removes: saturation stop (two consecutive
+enumeration queries returning the same category list stops that
+branch at any depth), per-layer caps on enumeration queries, deep
+queries, and pages opened, sequential page opens only, identical
+source appraisal and status rules at every layer, and a coverage
+gate ending the round. Record the layer on every round log event
+(`--depth N`); saturation stops are `event saturation` entries.
+At the coverage gate, unclear or inaccurate data (high
+provisional ratio, unverified relations, thin categories,
+branches capped while still splitting) obliges an offer of a
+deeper round with estimated cost. Never silently deepen past the
+declared depth. Full contract: `references/depth.md`.
+
+## Async backbone reporting
+
+Report as events happen, not only in the final report. Emit an
+immediate notification in the host conversation at phase
+boundaries and on gap, provisional, blocked, saturation, and
+depth-offer events during the round. Record each one at the same
+moment with `scripts/round_log.py event <kind> "<message>"`;
+`scripts/round_log.py tail --follow` prints events as appended
+for a live watcher. Honest limit: the skill defines the contract
+and the log; true push notification depends on the host runtime,
+and a skill cannot push by itself.
+
 ## Phase 0: Pre-search orientation
 
 Learn what you are searching about before searching it. This phase
@@ -101,6 +138,7 @@ produces a map, never conclusions.
   source and is provisional by construction. Record answers as
   relations to verify, named gaps, or deliberate exclusions.
 - Write the map down before Phase 1: decision, question, budget mode,
+  declared depth (1 to 4) with per-layer caps,
   vocabulary, classifiers and sources to use, systems and axes
   expected, relations to verify, forbidden inferences, and what is
   deliberately out of scope. Set inclusion and exclusion bounds here,
@@ -336,6 +374,10 @@ scripts carry the bookkeeping, standard library only:
 - Report the provisional ledger state with the coverage list: entries
   added this round, entries cleared, and the due list as the open
   re-open queue with owners and due dates.
+- Report depth honestly: layers reached per category, saturation
+  stops, provisional count per layer. If data is unclear or
+  inaccurate, offer a deeper round with estimated cost and wait;
+  never silently deepen.
 - State freshness: when the sources date from, and what event or date
   should trigger a re-run. Ranges and classifications age, and a stale
   map is worse than a named gap.

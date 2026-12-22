@@ -16,6 +16,7 @@ import argparse
 import json
 import statistics
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -23,6 +24,8 @@ DEFAULT_LOG = Path("round-log.jsonl")
 STUFFED_MIN_WORDS = 8
 QUERY_KINDS = ("text", "image", "chart")
 PAGE_STATUSES = ("opened", "blocked", "snippet")
+EVENT_KINDS = ("phase", "gap", "provisional", "blocked", "saturation", "depth_offer", "note")
+MAX_DEPTH = 4
 
 
 class RoundLogError(Exception):
@@ -80,7 +83,16 @@ def summarize(events: list[dict[str, object]]) -> dict[str, object]:
     word_counts = [len(str(e.get("query", "")).split()) for e in queries]
     stamps = sorted(parse_timestamp(str(e["at"])) for e in events if e.get("at"))
     elapsed = (stamps[-1] - stamps[0]).total_seconds() if len(stamps) >= 2 else 0
+    depths = [int(e["depth"]) for e in events if isinstance(e.get("depth"), int)]
+    by_depth: dict[str, int] = {}
+    for depth in depths:
+        by_depth[str(depth)] = by_depth.get(str(depth), 0) + 1
+    notes = [e for e in events if e.get("type") == "event"]
     return {
+        "max_depth_reached": max(depths) if depths else 0,
+        "events_by_depth": by_depth,
+        "saturation_stops": sum(1 for e in notes if e.get("kind") == "saturation"),
+        "notifications": len(notes),
         "searches": len(queries),
         "median_words": statistics.median(word_counts) if word_counts else 0,
         "stuffed_count": sum(1 for count in word_counts if count >= STUFFED_MIN_WORDS),
@@ -109,6 +121,38 @@ def _timestamp(args: argparse.Namespace) -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def check_depth(depth: int) -> int:
+    """Depth is capped at 4; deeper is refused, never silently run."""
+    if depth < 1 or depth > MAX_DEPTH:
+        raise RoundLogError(
+            f"depth must be 1 to {MAX_DEPTH}, got {depth}: saturation, rate limits, "
+            "and diminishing returns cap recursion; exceeding the cap needs explicit "
+            "re-approval per round, recorded in the Phase 0 map"
+        )
+    return depth
+
+
+def tail_events(path: Path, lines: int = 20, follow: bool = False,
+                interval: float = 0.5, timeout: float = 0.0) -> list[dict[str, object]]:
+    """Return last events; with follow, poll and print new events as appended."""
+    seen = read_events(path)
+    shown = seen[-lines:] if lines > 0 else []
+    for event in shown:
+        print(json.dumps(event, ensure_ascii=False), flush=True)
+    if not follow:
+        return shown
+    deadline = time.monotonic() + timeout if timeout > 0 else None
+    count = len(seen)
+    while deadline is None or time.monotonic() < deadline:
+        time.sleep(interval)
+        current = read_events(path)
+        for event in current[count:]:
+            print(json.dumps(event, ensure_ascii=False), flush=True)
+            shown.append(event)
+        count = len(current)
+    return shown
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the CLI parser: query, page, summary."""
     parser = argparse.ArgumentParser(description="Append round events and summarize the diagnostic.")
@@ -125,13 +169,30 @@ def build_parser() -> argparse.ArgumentParser:
     query.add_argument("query", help="The exact query text searched.")
     query.add_argument("--kind", choices=QUERY_KINDS, default="text", help="Search kind (default text).")
     query.add_argument("--delegated", action="store_true", help="A delegated worker ran this search.")
+    query.add_argument("--depth", type=int, default=1, help="Recursion layer 1 to 4 (default 1).")
     query.add_argument("--at", default="", help="Event timestamp override (ISO 8601).")
 
     page = subparsers.add_parser("page", help="Record one page opened, blocked, or snippet-only.")
     _add_file_argument(page)
     page.add_argument("url", help="The page URL.")
     page.add_argument("--status", choices=PAGE_STATUSES, default="opened", help="Outcome (default opened).")
+    page.add_argument("--depth", type=int, default=1, help="Recursion layer 1 to 4 (default 1).")
     page.add_argument("--at", default="", help="Event timestamp override (ISO 8601).")
+
+    event = subparsers.add_parser("event", help="Record an immediate backbone notification event.")
+    _add_file_argument(event)
+    event.add_argument("kind", choices=EVENT_KINDS, help="Notification kind.")
+    event.add_argument("message", help="Plain-words event message.")
+    event.add_argument("--depth", type=int, default=1, help="Recursion layer 1 to 4 (default 1).")
+    event.add_argument("--category", default="", help="Category the event belongs to.")
+    event.add_argument("--at", default="", help="Event timestamp override (ISO 8601).")
+
+    tail = subparsers.add_parser("tail", help="Print recent events; --follow prints new ones as appended.")
+    _add_file_argument(tail)
+    tail.add_argument("--lines", type=int, default=20, help="Recent events to print first.")
+    tail.add_argument("--follow", action="store_true", help="Keep polling and print new events.")
+    tail.add_argument("--interval", type=float, default=0.5, help="Poll interval seconds.")
+    tail.add_argument("--timeout", type=float, default=0.0, help="Stop following after N seconds (0 = until interrupted).")
 
     summary = subparsers.add_parser("summary", help="Print the counted diagnostic as JSON.")
     _add_file_argument(summary)
@@ -150,13 +211,25 @@ def main(argv: list[str] | None = None) -> int:
                 "query": args.query,
                 "kind": args.kind,
                 "delegated": bool(args.delegated),
+                "depth": check_depth(args.depth),
                 "at": _timestamp(args),
             }
             print(json.dumps(append_event(path, event), ensure_ascii=False))
             return 0
         if args.command == "page":
-            event = {"type": "page", "url": args.url, "status": args.status, "at": _timestamp(args)}
+            event = {"type": "page", "url": args.url, "status": args.status,
+                     "depth": check_depth(args.depth), "at": _timestamp(args)}
             print(json.dumps(append_event(path, event), ensure_ascii=False))
+            return 0
+        if args.command == "event":
+            event = {"type": "event", "kind": args.kind, "message": args.message,
+                     "category": args.category, "depth": check_depth(args.depth),
+                     "at": _timestamp(args)}
+            print(json.dumps(append_event(path, event), ensure_ascii=False))
+            return 0
+        if args.command == "tail":
+            tail_events(path, lines=args.lines, follow=args.follow,
+                        interval=args.interval, timeout=args.timeout)
             return 0
         print(json.dumps(summarize(read_events(path)), indent=2))
         return 0

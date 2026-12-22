@@ -112,5 +112,46 @@ class CliTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 1)
 
 
+class DepthAndEventTests(unittest.TestCase):
+    """Depth field, cap refusal, backbone events, tail."""
+
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.path = str(Path(self.temp.name) / "round.jsonl")
+
+    def tearDown(self) -> None:
+        self.temp.cleanup()
+
+    def run_cli(self, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run([sys.executable, str(SCRIPT), "--file", self.path, *args],
+                              capture_output=True, text=True, check=False)
+
+    def test_depth_recorded_and_summarized(self) -> None:
+        self.assertEqual(self.run_cli("query", "hairline shape types", "--depth", "2").returncode, 0)
+        self.assertEqual(self.run_cli("event", "saturation", "shape axis saturated",
+                                      "--depth", "2", "--category", "shape").returncode, 0)
+        summary = json.loads(self.run_cli("summary").stdout)
+        self.assertEqual(summary["max_depth_reached"], 2)
+        self.assertEqual(summary["events_by_depth"], {"2": 2})
+        self.assertEqual(summary["saturation_stops"], 1)
+        self.assertEqual(summary["notifications"], 1)
+
+    def test_depth_above_cap_refused(self) -> None:
+        completed = self.run_cli("query", "x types", "--depth", "10")
+        self.assertEqual(completed.returncode, 1)
+        self.assertIn("depth must be 1 to 4", completed.stderr)
+
+    def test_tail_prints_recent_and_follow_timeout(self) -> None:
+        self.run_cli("event", "phase", "Phase 0 map written")
+        self.run_cli("event", "gap", "page blocked", "--depth", "2")
+        tail = self.run_cli("tail", "--lines", "1")
+        self.assertEqual(tail.returncode, 0)
+        self.assertIn("page blocked", tail.stdout)
+        self.assertNotIn("Phase 0", tail.stdout)
+        follow = self.run_cli("tail", "--follow", "--timeout", "0.2", "--interval", "0.05")
+        self.assertEqual(follow.returncode, 0)
+        self.assertIn("Phase 0", follow.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
