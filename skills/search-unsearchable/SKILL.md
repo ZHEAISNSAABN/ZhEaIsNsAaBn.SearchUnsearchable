@@ -8,6 +8,7 @@ allowed-tools:
 permissions:
   - network
   - file_read
+  - file_write
 description: SearchUnsearchable, a taxonomy-first search skill for AI agents. Use before researching any topic you will design, build, model, or specify from, especially domains with named types, charts, scales, or classifications. Orients first with a Phase 0 map, enumerates the category system with short queries, deep-searches one category at a time opening pages, verifies relations, and ends with a coverage gate and counted diagnostic so whole classes of options are never missed.
 ---
 
@@ -86,6 +87,19 @@ produces a map, never conclusions.
   chart, standard, or review. Adopting a proven system beats rebuilding
   one, and a known chart is also your test seed later: a search
   strategy that cannot retrieve the known chart is broken.
+- Start the axis list from a pack when one fits: tool adoption
+  (licence, hosting, weight, automation and API, pricing), hardware
+  and precision, jurisdiction/language/platform, and appearance are
+  in `references/axis-packs.md`. Mark every pack axis in scope, out
+  of scope with a reason, or not applicable with a reason, then add
+  the axes the pack does not know. A pack is a checklist, never a
+  substitute for this map.
+- Run the cross-axis interaction prompt at the end of
+  `references/axis-packs.md` against the map: which axis pairs change
+  each other's values, cost, legality, or quality; which axis
+  silently assumes a value on another; which combination has no
+  source and is provisional by construction. Record answers as
+  relations to verify, named gaps, or deliberate exclusions.
 - Write the map down before Phase 1: decision, question, budget mode,
   vocabulary, classifiers and sources to use, systems and axes
   expected, relations to verify, forbidden inferences, and what is
@@ -263,6 +277,46 @@ safety.
   never makes a claim verified, and absence of a tag never proves a
   claim is general.
 
+## Provisional ledger, spend gate, and round log
+
+Status in prose gets lost; status in a file survives. Three bundled
+scripts carry the bookkeeping, standard library only:
+
+- **Ledger add on provisional.** The moment a claim or value is
+  marked provisional, record it with
+  `scripts/provisional_ledger.py add --claim "..." --value "..."
+  --source-url <url> --owner <name> --clear-condition "..."
+  --due-date YYYY-MM-DD`. The ledger file defaults to
+  `./provisional-ledger.json`; each entry carries id, claim, value,
+  source URL, status, owner, clear condition, due date, and creation
+  time. A provisional claim with no ledger entry is a defect, because
+  nothing will ever prompt its re-opening.
+- **Re-open queue is the due list.** `provisional_ledger.py due`
+  lists provisional entries due today or earlier, oldest first. That
+  list is the re-open queue: re-open each source, validate or
+  replace the value, then `provisional_ledger.py clear <id>`.
+  Blocked pages and snippet-only claims enter the ledger the same
+  way, with the blocked URL as the source to re-open.
+- **Spend gate before money decisions.** Before any purchase, seat,
+  subscription, or other money decision, run
+  `provisional_ledger.py check <topic terms...>`. It exits nonzero
+  and prints a warning listing matching provisional entries. A
+  tripped gate means: clear each entry by re-opening its source, or
+  reclassify it explicitly as authored choice or implementation-only
+  with approver and scope, before spending. Budget never upgrades
+  provisional knowledge, and this gate is where that rule bites.
+- **Round log capture during the round.** Record events as they
+  happen, never reconstructed after:
+  `scripts/round_log.py query "<exact query>"` for every search
+  (`--kind image` or `--kind chart` for visual search,
+  `--delegated` for worker searches) and
+  `scripts/round_log.py page <url>` for every page opened
+  (`--status blocked` or `--status snippet` for the failures). The
+  log defaults to `./round-log.jsonl`, one timestamped JSON event
+  per line. `round_log.py summary` computes searches, median query
+  words, stuffed-query count, pages opened, and elapsed time from
+  the recorded timestamps for the Phase 4 diagnostic.
+
 ## Phase 4: Coverage gate and report
 
 - End research with an explicit coverage list: categories found,
@@ -277,7 +331,11 @@ safety.
 - Report provenance: queries run, pages opened, charts relied on with
   source pages, dates checked, and which numbers are provisional.
 - End every round with the counted performance diagnostic in
-  `references/diagnostic.md`, same fields every time.
+  `references/diagnostic.md`, same fields every time, computed from
+  `scripts/round_log.py summary` where the round was logged.
+- Report the provisional ledger state with the coverage list: entries
+  added this round, entries cleared, and the due list as the open
+  re-open queue with owners and due dates.
 - State freshness: when the sources date from, and what event or date
   should trigger a re-run. Ranges and classifications age, and a stale
   map is worse than a named gap.
@@ -325,11 +383,15 @@ deterministic confidence routes to the model; it never becomes a
 confident wrong split.
 
 Then the parent topic gets its Phase 0 map first: decision,
-vocabulary, relations. Parts inherit that map and run Phase 0-lite
-(categorize, deep search, verify for their axis only); a part earns
-its own full Phase 0 only when it is its own classification system,
-the loop-back rule. Search each part's short queries, never the
-original string. Opened pages go through `scripts/extract_page.py
+vocabulary, relations, with an axis pack from
+`references/axis-packs.md` when one fits and the cross-axis
+interaction prompt run against the map. Parts inherit that map and
+run Phase 0-lite (categorize, deep search, verify for their axis
+only); a part earns its own full Phase 0 only when it is its own
+classification system, the loop-back rule. Search each part's short
+queries, never the original string, and capture the round as it runs:
+every query and page event goes to `scripts/round_log.py` at the
+moment it happens. Opened pages go through `scripts/extract_page.py
 <url> --terms "category terms" --json`: Trafilatura is the main
 path (`pip install -r requirements.txt`, one command, user-run);
 without it a standard-library fallback runs at lower quality and
@@ -338,9 +400,15 @@ ranked image locators with captions and source-page provenance.
 JavaScript-built pages are named gaps, not rendered. Open pages
 sequentially, not in parallel bursts; rate-limited, blocked, PDF, and
 OCR-needing pages are named gaps, never bypassed, and claims resting
-on thin extraction are provisional at best. Parts merge at the parent
-coverage gate, where relations are verified. Full contract and replay
-evidence: `references/intake.md` and `references/extraction.md`.
+on thin extraction are provisional at best. Every provisional claim
+from any part is added to `scripts/provisional_ledger.py` when it is
+marked provisional, with source URL, owner, clear condition, and due
+date; the ledger due list is the re-open queue, and
+`provisional_ledger.py check` is the spend gate that must pass before
+any money decision the research feeds. Parts merge at the parent
+coverage gate, where relations are verified and the round log summary
+feeds the counted diagnostic. Full contract and replay evidence:
+`references/intake.md` and `references/extraction.md`.
 
 ## Phonetic orbit expansion
 

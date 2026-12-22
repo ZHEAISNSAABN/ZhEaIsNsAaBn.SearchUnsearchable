@@ -6,6 +6,25 @@ in real research rounds.
 
 ## Unreleased (2.3.0-dev)
 
+- Provisional ledger: bundled `provisional_ledger.py` (standard
+  library only) records every provisional claim with value, source
+  URL, owner, clear condition, and due date in a JSON ledger
+  (default `./provisional-ledger.json`). `due` lists the re-open
+  queue, `clear` marks an entry cleared after its source is
+  re-opened, and `check` is the spend gate: it exits nonzero with a
+  warning listing matching provisional entries before a money
+  decision. Skill frontmatter now declares file_write for the
+  ledger and round log files.
+- Diagnostic capture: bundled `round_log.py` appends timestamped
+  query and page events to JSONL during the round; `summary`
+  computes searches, median query words, stuffed-query count, pages
+  opened, and elapsed time from the recorded timestamps, so the
+  counted diagnostic is computed, not reconstructed.
+- Phase 0 axis packs: `references/axis-packs.md` with tool adoption
+  (licence, hosting, weight, automation and API, pricing), hardware
+  and precision, jurisdiction/language/platform, and appearance
+  packs, each with relations to verify, plus a cross-axis
+  interaction prompt run against the Phase 0 map.
 - Dropped the Crawl4AI rendered layer 2026-12-22 after library,
   home-network server, and real-data comparative trials added no
   accurate facts beyond Trafilatura; home stack removed.

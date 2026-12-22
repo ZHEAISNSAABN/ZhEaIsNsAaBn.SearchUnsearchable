@@ -67,6 +67,41 @@ defaults, tests, or gates must be zero or explicitly reclassified.
 A provisional number that quietly becomes a locked spec blocks the
 lock.
 
+Phase 0 starts from an axis pack when one fits, so the axis list does
+not depend on memory: tool adoption (licence, hosting, weight,
+automation and API, pricing), hardware and precision,
+jurisdiction/language/platform, and appearance, each with relations
+to verify and a cross-axis interaction prompt. See
+[`references/axis-packs.md`](skills/search-unsearchable/references/axis-packs.md).
+
+## Provisional ledger, spend gate, round log
+
+Status in prose gets lost, so three bundled scripts carry the
+bookkeeping, standard library only:
+
+- `scripts/provisional_ledger.py` records every provisional claim the
+  moment it is marked provisional: claim, value, source URL, owner,
+  clear condition, due date. Its `due` list is the re-open queue,
+  and its `check` command is the spend gate: before a purchase, seat,
+  or subscription decision it exits nonzero with a warning when
+  provisional entries match the decision's topic terms.
+- `scripts/round_log.py` captures each query and page event with a
+  timestamp as the round runs, so the counted diagnostic is computed
+  from the record (searches, median query words, stuffed count,
+  pages opened, elapsed time), never reconstructed from memory.
+
+```bash
+python3 skills/search-unsearchable/scripts/provisional_ledger.py add \
+  --claim "Seat price is 40 per month" --value "40" \
+  --source-url https://example.invalid/pricing --owner research \
+  --clear-condition "Re-open the pricing page" --due-date 2026-12-29
+python3 skills/search-unsearchable/scripts/provisional_ledger.py due
+python3 skills/search-unsearchable/scripts/provisional_ledger.py check seat pricing
+python3 skills/search-unsearchable/scripts/round_log.py query "hairline types chart" --kind chart
+python3 skills/search-unsearchable/scripts/round_log.py page https://example.invalid/chart
+python3 skills/search-unsearchable/scripts/round_log.py summary
+```
+
 ## Install
 
 The core protocol is tool-neutral:
@@ -103,12 +138,15 @@ field list: [`references/diagnostic.md`](skills/search-unsearchable/references/d
 ```text
 skills/search-unsearchable/
   SKILL.md                  core protocol, tool-neutral
+  references/axis-packs.md  Phase 0 axis packs and interaction prompt
   references/diagnostic.md  counted diagnostic and spec-lock rule
   references/extraction.md  page extraction and gap policy
   references/intake.md      merged anti-stuffed-query intake pipeline
   scripts/extract_page.py   page extractor, Trafilatura main path
   scripts/query_intake.py   stuffed-query detector, splitter, validator
   scripts/phonetic_orbit.py phonetic orbit expansion for existence search
+  scripts/provisional_ledger.py provisional claims, re-open queue, spend gate
+  scripts/round_log.py     timestamped query/page capture, diagnostic summary
 adapters/                   per-platform install and tool mapping
 examples/                   worked examples
 scripts/diagnostic.py       query-list counter, standard library only

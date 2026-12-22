@@ -52,7 +52,14 @@ blocks the lock.
 
 ## Counting queries mechanically
 
-`scripts/diagnostic.py` in this repository counts a query list file
-(one query per line) and prints JSON with the query count, median
-words per query, and stuffed-query count. Use it so median and stuffed
-counts are counted, not eyeballed.
+Capture the round as it runs with the bundled
+`scripts/round_log.py`: one `query` event per search and one `page`
+event per page opened, blocked, or snippet-only, each timestamped in
+a JSONL log. `round_log.py summary` computes searches, median query
+words, stuffed-query count, pages opened, and elapsed time from the
+recorded timestamps. Counts reconstructed after the round are
+estimates; counts from the log are the diagnostic.
+
+`scripts/diagnostic.py` in this repository still counts a plain query
+list file (one query per line) for rounds recorded that way. Use one
+of them so median and stuffed counts are counted, not eyeballed.

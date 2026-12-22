@@ -1,0 +1,116 @@
+"""Unit tests for the bundled round log. Offline, temp files."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SCRIPT = REPO_ROOT / "skills" / "search-unsearchable" / "scripts" / "round_log.py"
+
+spec = importlib.util.spec_from_file_location("round_log", SCRIPT)
+assert spec is not None
+assert spec.loader is not None
+round_log = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(round_log)
+
+
+class SummarizeTests(unittest.TestCase):
+    """summary computes searches, median, stuffed, pages, elapsed."""
+
+    def test_empty_round_is_zeros(self) -> None:
+        result = round_log.summarize([])
+        self.assertEqual(result["searches"], 0)
+        self.assertEqual(result["median_words"], 0)
+        self.assertEqual(result["stuffed_count"], 0)
+        self.assertEqual(result["pages_opened"], 0)
+        self.assertEqual(result["elapsed_seconds"], 0)
+
+    def test_counts_and_elapsed_from_timestamps(self) -> None:
+        events = [
+            {"type": "query", "query": "hairline types chart", "kind": "chart",
+             "delegated": False, "at": "2026-12-22T18:00:00+00:00"},
+            {"type": "query", "query": "skin tone types", "kind": "text",
+             "delegated": True, "at": "2026-12-22T18:01:00+00:00"},
+            {"type": "query", "query": "one two three four five six seven eight",
+             "kind": "text", "delegated": False, "at": "2026-12-22T18:02:00+00:00"},
+            {"type": "page", "url": "https://example.invalid/a", "status": "opened",
+             "at": "2026-12-22T18:03:00+00:00"},
+            {"type": "page", "url": "https://example.invalid/b", "status": "blocked",
+             "at": "2026-12-22T18:10:00+00:00"},
+        ]
+        result = round_log.summarize(events)
+        self.assertEqual(result["searches"], 3)
+        self.assertEqual(result["median_words"], 3)
+        self.assertEqual(result["stuffed_count"], 1)
+        self.assertEqual(result["image_chart_searches"], 1)
+        self.assertEqual(result["delegated_searches"], 1)
+        self.assertEqual(result["pages_opened"], 1)
+        self.assertEqual(result["pages_blocked"], 1)
+        self.assertEqual(result["elapsed_seconds"], 600)
+
+    def test_single_event_elapsed_zero_and_z_timestamp(self) -> None:
+        events = [{"type": "query", "query": "x types", "kind": "text",
+                   "delegated": False, "at": "2026-12-22T18:00:00Z"}]
+        self.assertEqual(round_log.summarize(events)["elapsed_seconds"], 0)
+
+
+class CliTests(unittest.TestCase):
+    """Events append as JSONL during the round; summary reads them back."""
+
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.path = str(Path(self.temp.name) / "round.jsonl")
+
+    def tearDown(self) -> None:
+        self.temp.cleanup()
+
+    def run_cli(self, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), "--file", self.path, *args],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_append_then_summary(self) -> None:
+        self.assertEqual(
+            self.run_cli("query", "hairline types chart", "--kind", "chart",
+                         "--at", "2026-12-22T18:00:00+00:00").returncode, 0)
+        self.assertEqual(
+            self.run_cli("page", "https://example.invalid/a",
+                         "--at", "2026-12-22T18:05:00+00:00").returncode, 0)
+        self.assertEqual(
+            self.run_cli("page", "https://example.invalid/b", "--status", "snippet",
+                         "--at", "2026-12-22T18:06:00+00:00").returncode, 0)
+        lines = Path(self.path).read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lines), 3)
+        self.assertEqual(json.loads(lines[0])["type"], "query")
+        summary = json.loads(self.run_cli("summary").stdout)
+        self.assertEqual(summary["searches"], 1)
+        self.assertEqual(summary["pages_opened"], 1)
+        self.assertEqual(summary["snippet_only"], 1)
+        self.assertEqual(summary["elapsed_seconds"], 360)
+
+    def test_summary_of_missing_log_is_zeros(self) -> None:
+        summary = json.loads(self.run_cli("summary").stdout)
+        self.assertEqual(summary["searches"], 0)
+
+    def test_corrupt_line_fails_with_line_number(self) -> None:
+        Path(self.path).write_text('{"type": "query"}\nnot json\n', encoding="utf-8")
+        completed = self.run_cli("summary")
+        self.assertEqual(completed.returncode, 1)
+        self.assertIn("line 2", completed.stderr)
+
+    def test_bad_timestamp_rejected(self) -> None:
+        completed = self.run_cli("query", "x types", "--at", "yesterday-ish")
+        self.assertEqual(completed.returncode, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
