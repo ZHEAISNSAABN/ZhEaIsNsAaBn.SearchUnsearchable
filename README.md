@@ -76,9 +76,21 @@ to verify and a cross-axis interaction prompt. See
 
 ## Depth and backbone reporting
 
-Depth 1 to 4 recursion layers, default 2 for knowledge research,
-saturation stop and per-layer caps at every depth, sequential
-page opens. Events are reported as they happen and logged;
+Depth recursion layers, default 2 for knowledge research, soft
+cap 4: above it one plain warning, then the user go-ahead runs
+the requested depth, for example 8, in a single round with a
+recorded `depth_override` event. Saturation stop and per-layer
+caps at every depth, sequential page opens. Trigger modes skip,
+light, and full with compliance floors; identity stamp and
+distribution rules in
+[`references/distribution.md`](skills/search-unsearchable/references/distribution.md),
+injection fencing and write containment in
+[`references/security.md`](skills/search-unsearchable/references/security.md),
+protocol lock in
+[`references/protocol-lock.md`](skills/search-unsearchable/references/protocol-lock.md).
+Intake calibration: `scripts/calibrate.py` (repository harness) sweeps the confidence
+floor over the labelled golden set in `examples/golden-intake.json`
+and reports false passes and false fails per threshold. Events are reported as they happen and logged;
 `round_log.py tail --follow` watches a round live. See
 [`references/depth.md`](skills/search-unsearchable/references/depth.md).
 

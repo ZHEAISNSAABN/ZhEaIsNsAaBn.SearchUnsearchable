@@ -163,6 +163,15 @@ class CliTests(unittest.TestCase):
         self.assertEqual(json.loads(self.run_cli("list").stdout), [])
         self.assertEqual(self.run_cli("check", "anything").returncode, 0)
 
+    def test_write_containment_refuses_non_json(self) -> None:
+        completed = subprocess.run(
+            [sys.executable, str(SCRIPT), "--file",
+             str(Path(self.temp.name) / "evil.py"),
+             "add", "--claim", "x"], capture_output=True, text=True,
+            check=False)
+        self.assertEqual(completed.returncode, 1)
+        self.assertIn(".json", completed.stderr)
+
     def test_clear_unknown_id_fails(self) -> None:
         self.assertEqual(self.run_cli("clear", "prov-404").returncode, 1)
 

@@ -6,10 +6,28 @@ in real research rounds.
 
 ## Unreleased (2.3.0-dev)
 
+- Depth 1-8 gap fixes: soft depth cap (warn once above 4, user
+  go-ahead runs requested depth in one round, `depth_override`
+  event, `--override` in round log); trigger modes skip/light/full
+  with compliance floors computed in round log summary; delegation
+  brief checklist; identity stamp (origin/version/content hash)
+  with distribution, stale-copy, tombstone, and Dev/UAT/Prod
+  semver mapping in references/distribution.md; calibration
+  harness scripts/calibrate.py (repository harness) over labelled
+  examples/golden-intake.json sweeping intake confidence with
+  false pass/fail counts; security verification: injection fencing
+  labels extracted page text untrusted, redirect hops re-validate
+  robots and host, query privacy scrub, write containment to
+  declared .json/.jsonl file types, references/security.md;
+  saturation object declaration (code/meaning/theoretical) and
+  protocol lock amendment log template
+  references/protocol-lock.md.
+
 - Depth parameter: recursion layers 1 to 4, default 2 knowledge
   and 1 tool/production, saturation stop, per-layer caps,
   sequential opens, offer-more-depth rule at the coverage gate,
-  depth above 4 refused without recorded re-approval.
+  depth above 4 under soft cap warning plus recorded user
+  go-ahead (superseded hard refusal, same release).
   `references/depth.md` with labelled hairline depth 2 replay.
 - Async backbone reporting: immediate notifications at phase
   boundaries and gap/provisional/blocked/saturation events,

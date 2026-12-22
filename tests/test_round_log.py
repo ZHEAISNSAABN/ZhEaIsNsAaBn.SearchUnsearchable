@@ -136,10 +136,43 @@ class DepthAndEventTests(unittest.TestCase):
         self.assertEqual(summary["saturation_stops"], 1)
         self.assertEqual(summary["notifications"], 1)
 
-    def test_depth_above_cap_refused(self) -> None:
-        completed = self.run_cli("query", "x types", "--depth", "10")
+    def test_depth_above_soft_cap_warns_without_override(self) -> None:
+        completed = self.run_cli("query", "x types", "--depth", "8")
         self.assertEqual(completed.returncode, 1)
-        self.assertIn("depth must be 1 to 4", completed.stderr)
+        self.assertIn("WARNING soft cap", completed.stderr)
+        self.assertIn("--override", completed.stderr)
+
+    def test_depth_eight_single_run_with_override(self) -> None:
+        self.assertEqual(self.run_cli(
+            "event", "depth_override",
+            "user approved depth 8 after soft cap warning",
+            "--depth", "8", "--override").returncode, 0)
+        self.assertEqual(self.run_cli(
+            "query", "x types", "--depth", "8", "--override").returncode, 0)
+        summary = json.loads(self.run_cli("summary").stdout)
+        self.assertEqual(summary["max_depth_reached"], 8)
+        self.assertTrue(summary["soft_cap_exceeded"])
+        self.assertEqual(summary["depth_overrides"], 1)
+        self.assertTrue(summary["compliance_floors"]["depth_override_recorded"])
+        self.assertTrue(summary["compliance_floors"]["stuffed_zero"])
+
+    def test_compliance_floor_pages_or_gap(self) -> None:
+        self.run_cli("query", "hairline types chart")
+        summary = json.loads(self.run_cli("summary").stdout)
+        self.assertFalse(
+            summary["compliance_floors"]["pages_opened_or_gap_named"])
+        self.run_cli("page", "https://example.org/x", "--status", "blocked")
+        summary = json.loads(self.run_cli("summary").stdout)
+        self.assertTrue(
+            summary["compliance_floors"]["pages_opened_or_gap_named"])
+
+    def test_write_containment_refuses_non_jsonl(self) -> None:
+        completed = subprocess.run(
+            [sys.executable, str(SCRIPT), "--file",
+             str(Path(self.temp.name) / "evil.py"),
+             "query", "x types"], capture_output=True, text=True, check=False)
+        self.assertEqual(completed.returncode, 1)
+        self.assertIn(".jsonl", completed.stderr)
 
     def test_tail_prints_recent_and_follow_timeout(self) -> None:
         self.run_cli("event", "phase", "Phase 0 map written")

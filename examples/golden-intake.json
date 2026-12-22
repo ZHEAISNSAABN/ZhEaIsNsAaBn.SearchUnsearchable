@@ -1,0 +1,23 @@
+{
+  "description": "Labelled golden set for intake calibration. Labels: stuffed = query mixes axes or intents and must not be searched as written; needs_model = deterministic intake must route to model decomposition. Seeded from real consumer queries (HumanPipe hairline, InstaMAT, live-round headless tools) plus short controls. Authored labels, not yet inter-rater measured; see references/calibration notes in calibrate.py output.",
+  "cases": [
+    {"query": "female hairline shape aesthetics age 40 trichology natural hairline design women", "stuffed": true, "needs_model": true, "source": "HumanPipe 2026-12-20"},
+    {"query": "natural female hairline characteristics temporal points widow peak baby hairs density research", "stuffed": true, "needs_model": true, "source": "HumanPipe 2026-12-20"},
+    {"query": "facial proportions hairline forehead height women anthropometry trichion glabella", "stuffed": true, "needs_model": true, "source": "HumanPipe 2026-12-20"},
+    {"query": "best headless browser extraction tools python javascript rendering markdown anti bot detection licence pricing self hosted", "stuffed": true, "needs_model": true, "source": "live round 2026-12-22"},
+    {"query": "InstaMAT system requirements GPU RAM operating system licence pricing commercial use", "stuffed": true, "needs_model": true, "source": "consumer trial 2026-12-22"},
+    {"query": "hairline types chart", "stuffed": false, "needs_model": false, "source": "control"},
+    {"query": "hair type chart", "stuffed": false, "needs_model": false, "source": "control"},
+    {"query": "skin tone types undertone chart", "stuffed": false, "needs_model": false, "source": "control"},
+    {"query": "trafilatura licence", "stuffed": false, "needs_model": false, "source": "control"},
+    {"query": "playwright pricing", "stuffed": false, "needs_model": false, "source": "control"},
+    {"query": "hairline shape types", "stuffed": false, "needs_model": false, "source": "control"},
+    {"query": "fitzpatrick scale types", "stuffed": false, "needs_model": false, "source": "control"},
+    {"query": "monk skin tone scale", "stuffed": false, "needs_model": false, "source": "control"},
+    {"query": "best material authoring tools licence pricing download requirements gpu", "stuffed": true, "needs_model": true, "source": "consumer pattern"},
+    {"query": "female face proportions age ancestry weight health lifestyle climate genetics asymmetry skin hair", "stuffed": true, "needs_model": true, "source": "HumanPipe pattern"},
+    {"query": "logo design styles types", "stuffed": false, "needs_model": false, "source": "control"},
+    {"query": "chart ocr tools licence", "stuffed": false, "needs_model": false, "source": "control"},
+    {"query": "search api pricing licence", "stuffed": true, "needs_model": false, "source": "borderline authored: two intents, short, deterministic split acceptable"}
+  ]
+}

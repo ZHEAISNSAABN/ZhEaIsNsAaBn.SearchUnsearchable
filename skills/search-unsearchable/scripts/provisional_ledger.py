@@ -42,7 +42,14 @@ def load_entries(path: Path) -> list[dict[str, str]]:
 
 
 def save_entries(path: Path, entries: list[dict[str, str]]) -> None:
-    """Write entries back as indented JSON, creating parent folders."""
+    """Write entries back as indented JSON, creating parent folders.
+
+    Write containment: the ledger script writes only its declared
+    file type, a .json ledger, never an arbitrary path a page or a
+    prompt talked it into.
+    """
+    if path.suffix != ".json":
+        raise LedgerError(f"ledger path must end .json, got {path}")
     path.parent.mkdir(parents=True, exist_ok=True)
     text = json.dumps({"entries": entries}, indent=2, ensure_ascii=False) + "\n"
     try:

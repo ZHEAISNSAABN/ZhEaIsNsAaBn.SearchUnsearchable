@@ -24,8 +24,9 @@ DEFAULT_LOG = Path("round-log.jsonl")
 STUFFED_MIN_WORDS = 8
 QUERY_KINDS = ("text", "image", "chart")
 PAGE_STATUSES = ("opened", "blocked", "snippet")
-EVENT_KINDS = ("phase", "gap", "provisional", "blocked", "saturation", "depth_offer", "note")
-MAX_DEPTH = 4
+EVENT_KINDS = ("phase", "gap", "provisional", "blocked", "saturation",
+               "depth_offer", "depth_override", "note")
+SOFT_CAP_DEPTH = 4
 
 
 class RoundLogError(Exception):
@@ -44,7 +45,13 @@ def parse_timestamp(value: str) -> datetime:
 
 
 def append_event(path: Path, event: dict[str, object]) -> dict[str, object]:
-    """Append one event as a JSON line, creating parent folders."""
+    """Append one event as a JSON line, creating parent folders.
+
+    Write containment: the round log writes only its declared file
+    type, a .jsonl log, never an arbitrary path.
+    """
+    if path.suffix != ".jsonl":
+        raise RoundLogError(f"round log path must end .jsonl, got {path}")
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
         with path.open("a", encoding="utf-8") as handle:
@@ -88,17 +95,30 @@ def summarize(events: list[dict[str, object]]) -> dict[str, object]:
     for depth in depths:
         by_depth[str(depth)] = by_depth.get(str(depth), 0) + 1
     notes = [e for e in events if e.get("type") == "event"]
+    stuffed = sum(1 for count in word_counts if count >= STUFFED_MIN_WORDS)
+    opened = sum(1 for e in pages if e.get("status") == "opened")
+    gaps_named = sum(1 for e in pages if e.get("status") in ("blocked", "snippet")) + sum(
+        1 for e in notes if e.get("kind") in ("gap", "blocked"))
+    overrides = sum(1 for e in notes if e.get("kind") == "depth_override")
     return {
+        "depth_overrides": overrides,
+        "soft_cap_exceeded": bool(depths) and max(depths) > SOFT_CAP_DEPTH,
+        "compliance_floors": {
+            "stuffed_zero": stuffed == 0,
+            "pages_opened_or_gap_named": opened > 0 or gaps_named > 0,
+            "depth_override_recorded": overrides > 0 or not depths
+            or max(depths) <= SOFT_CAP_DEPTH,
+        },
         "max_depth_reached": max(depths) if depths else 0,
         "events_by_depth": by_depth,
         "saturation_stops": sum(1 for e in notes if e.get("kind") == "saturation"),
         "notifications": len(notes),
         "searches": len(queries),
         "median_words": statistics.median(word_counts) if word_counts else 0,
-        "stuffed_count": sum(1 for count in word_counts if count >= STUFFED_MIN_WORDS),
+        "stuffed_count": stuffed,
         "image_chart_searches": sum(1 for e in queries if e.get("kind") in ("image", "chart")),
         "delegated_searches": sum(1 for e in queries if e.get("delegated")),
-        "pages_opened": sum(1 for e in pages if e.get("status") == "opened"),
+        "pages_opened": opened,
         "pages_blocked": sum(1 for e in pages if e.get("status") == "blocked"),
         "snippet_only": sum(1 for e in pages if e.get("status") == "snippet"),
         "elapsed_seconds": elapsed,
@@ -121,13 +141,27 @@ def _timestamp(args: argparse.Namespace) -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def check_depth(depth: int) -> int:
-    """Depth is capped at 4; deeper is refused, never silently run."""
-    if depth < 1 or depth > MAX_DEPTH:
+def check_depth(depth: int, override: bool = False) -> int:
+    """Soft cap at 4: deeper needs the user go-ahead, then it is their call.
+
+    Depth above the soft cap is never silently run and never hard
+    refused. The warning names the cost (saturation, rate limits,
+    diminishing returns); when the user explicitly says go ahead,
+    pass override=True, record a depth_override event, and the round
+    proceeds to the requested depth in one run. Saturation stop,
+    per-layer caps, and sequential opens still apply.
+    """
+    if depth < 1:
+        raise RoundLogError(f"depth must be at least 1, got {depth}")
+    if depth > SOFT_CAP_DEPTH and not override:
         raise RoundLogError(
-            f"depth must be 1 to {MAX_DEPTH}, got {depth}: saturation, rate limits, "
-            "and diminishing returns cap recursion; exceeding the cap needs explicit "
-            "re-approval per round, recorded in the Phase 0 map"
+            f"WARNING soft cap: depth {depth} exceeds {SOFT_CAP_DEPTH}. "
+            "Saturation, rate limits, and diminishing returns apply, and "
+            "deeper layers return fewer new named types with weaker "
+            "sources. If the user explicitly said go ahead, re-run with "
+            "--override and record a depth_override event; the choice "
+            "and its cost are then the user responsibility. Without "
+            "that go-ahead, depth above the soft cap does not run."
         )
     return depth
 
@@ -169,22 +203,28 @@ def build_parser() -> argparse.ArgumentParser:
     query.add_argument("query", help="The exact query text searched.")
     query.add_argument("--kind", choices=QUERY_KINDS, default="text", help="Search kind (default text).")
     query.add_argument("--delegated", action="store_true", help="A delegated worker ran this search.")
-    query.add_argument("--depth", type=int, default=1, help="Recursion layer 1 to 4 (default 1).")
+    query.add_argument("--depth", type=int, default=1, help="Recursion layer, default 1; above 4 needs --override.")
+    query.add_argument("--override", action="store_true",
+                       help="User explicitly approved depth above the soft cap 4.")
     query.add_argument("--at", default="", help="Event timestamp override (ISO 8601).")
 
     page = subparsers.add_parser("page", help="Record one page opened, blocked, or snippet-only.")
     _add_file_argument(page)
     page.add_argument("url", help="The page URL.")
     page.add_argument("--status", choices=PAGE_STATUSES, default="opened", help="Outcome (default opened).")
-    page.add_argument("--depth", type=int, default=1, help="Recursion layer 1 to 4 (default 1).")
+    page.add_argument("--depth", type=int, default=1, help="Recursion layer, default 1; above 4 needs --override.")
+    page.add_argument("--override", action="store_true",
+                      help="User explicitly approved depth above the soft cap 4.")
     page.add_argument("--at", default="", help="Event timestamp override (ISO 8601).")
 
     event = subparsers.add_parser("event", help="Record an immediate backbone notification event.")
     _add_file_argument(event)
     event.add_argument("kind", choices=EVENT_KINDS, help="Notification kind.")
     event.add_argument("message", help="Plain-words event message.")
-    event.add_argument("--depth", type=int, default=1, help="Recursion layer 1 to 4 (default 1).")
+    event.add_argument("--depth", type=int, default=1, help="Recursion layer, default 1; above 4 needs --override.")
     event.add_argument("--category", default="", help="Category the event belongs to.")
+    event.add_argument("--override", action="store_true",
+                       help="User explicitly approved depth above the soft cap 4.")
     event.add_argument("--at", default="", help="Event timestamp override (ISO 8601).")
 
     tail = subparsers.add_parser("tail", help="Print recent events; --follow prints new ones as appended.")
@@ -211,19 +251,19 @@ def main(argv: list[str] | None = None) -> int:
                 "query": args.query,
                 "kind": args.kind,
                 "delegated": bool(args.delegated),
-                "depth": check_depth(args.depth),
+                "depth": check_depth(args.depth, args.override),
                 "at": _timestamp(args),
             }
             print(json.dumps(append_event(path, event), ensure_ascii=False))
             return 0
         if args.command == "page":
             event = {"type": "page", "url": args.url, "status": args.status,
-                     "depth": check_depth(args.depth), "at": _timestamp(args)}
+                     "depth": check_depth(args.depth, args.override), "at": _timestamp(args)}
             print(json.dumps(append_event(path, event), ensure_ascii=False))
             return 0
         if args.command == "event":
             event = {"type": "event", "kind": args.kind, "message": args.message,
-                     "category": args.category, "depth": check_depth(args.depth),
+                     "category": args.category, "depth": check_depth(args.depth, args.override),
                      "at": _timestamp(args)}
             print(json.dumps(append_event(path, event), ensure_ascii=False))
             return 0

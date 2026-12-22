@@ -7,7 +7,13 @@ counts only, because a single grade hides which failure returned.
 
 ## Fields
 
-- Budget mode and stop rule used.
+- Trigger mode (skip, light, full), budget mode, declared depth
+  with soft-cap warning and go-ahead state, saturation object
+  declared and reached, protocol lock and amendments.
+- Compliance floors, pass or defect each: stuffed searched as
+  written = 0; pages opened > 0 or every failure a named gap;
+  provisional entering defaults, tests, or gates = 0. Round log
+  summary computes the first two and depth override recording.
 - Searches run, root versus delegated.
 - Median query length in words.
 - Stuffed-query count: queries with eight or more keywords.

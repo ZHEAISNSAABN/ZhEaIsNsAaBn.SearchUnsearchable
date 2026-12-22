@@ -16,15 +16,22 @@ removing the guards that keep a round finite.
 - **Depth 3 and 4:** one more recursion layer each, only for
   branches still splitting into named sub-structure. Explicit
   consumer choice, declared in Phase 0.
-- **Depth above 4 is refused.** Depth 10, 20, or 40 does not
-  produce ten, twenty, or forty times the data. Category systems
-  saturate, search engines rate-limit, and each deeper layer
-  returns fewer new named types with weaker sources. The refusal
-  states this plainly. Exceeding the cap needs explicit
-  re-approval per round from the user, recorded in the Phase 0
-  map with the reason; it is never a silent setting.
+- **Depth above 4 is a soft cap: warn once, then obey.** Depth
+  10, 20, or 40 does not produce ten, twenty, or forty times the
+  data. Category systems saturate, search engines rate-limit, and
+  each deeper layer returns fewer new named types with weaker
+  sources. The skill states this warning plainly, once. If the
+  user explicitly says go ahead, the round proceeds to the
+  requested depth in one run, for example depth 8 in a single
+  round, never split into two rounds by the cap. The warning, the
+  go-ahead, and a `depth_override` round log event are recorded;
+  the choice and its cost are the user responsibility. Silently
+  exceeding the soft cap, or warning again inside the same run,
+  are both defects. `round_log.py` enforces the shape: depth
+  above 4 without `--override` stops with the warning text;
+  with `--override` it records normally.
 
-The user may set any depth from 1 to 4. Defaults by budget mode:
+The user may set any depth. Defaults by budget mode:
 knowledge/evidence depth 2, tool/model selection and production
 depth 1 unless the user raises it. Depth is declared in the
 Phase 0 map before searching, with the budget mode.
@@ -108,8 +115,9 @@ at each of these moments during the round:
   opened source.
 - Provisional events: a claim marked provisional and entered in
   the ledger, with owner and due date.
-- Saturation and depth events: branch saturated, depth cap
-  reached while still splitting, offer of a deeper round.
+- Saturation and depth events: branch saturated, soft cap
+  warning issued, user go-ahead recorded as `depth_override`,
+  offer of a deeper round.
 
 Every notification is also a round log event at the moment it
 happens: `scripts/round_log.py event phase "Phase 0 map written"`,
