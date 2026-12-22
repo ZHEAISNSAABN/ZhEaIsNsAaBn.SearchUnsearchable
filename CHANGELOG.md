@@ -6,6 +6,10 @@ in real research rounds.
 
 ## Unreleased (2.3.0-dev)
 
+- Crawl4AI library trial 2026-12-22: install measured (about
+  64 packages, Chromium 131.6 MiB download, 722 MB cache), library
+  path verified on a local JavaScript page (0 to 154 words), public
+  pages blocked by sandbox egress proxy; keep optional.
 - Extraction trial 2026-12-22: 22 real pages, fallback ok 14 of 22,
   chart image recall complete, Trafilatura rescued both fallback
   failures; gate passes with fix-first list in

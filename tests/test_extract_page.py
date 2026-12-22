@@ -1,6 +1,7 @@
 import importlib.util
 import pathlib
 import unittest
+from unittest import mock
 
 SCRIPT = (pathlib.Path(__file__).resolve().parents[1]
           / "skills" / "search-unsearchable" / "scripts" / "extract_page.py")
@@ -112,8 +113,10 @@ class FallbackExtractionTests(unittest.TestCase):
         self.assertEqual(result["extraction"]["confidence"], "high")
 
     def test_thin_js_shell_names_gap_and_options(self):
-        result = extract_page.extract_html(
-            THIN_SHELL, "https://example.org/app", force_fallback=True)
+        with mock.patch.object(extract_page, "crawl4ai_available",
+                               return_value=None):
+            result = extract_page.extract_html(
+                THIN_SHELL, "https://example.org/app", force_fallback=True)
         gaps = " ".join(result["extraction"]["gaps"])
         self.assertEqual(result["extraction"]["status"], "thin")
         self.assertIn("Thin content", gaps)

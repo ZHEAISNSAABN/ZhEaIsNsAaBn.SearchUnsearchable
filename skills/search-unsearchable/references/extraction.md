@@ -107,6 +107,10 @@ two fallback failures on re-run, so install it as the normal core;
 fallback alone is a safety net. Author and date metadata returned
 0 of 22 and are a known weakness. Not yet verified: the wrapper
 fetch and robots path on a normal network (sandbox proxy DNS
-tripped the non-global guard on 22 of 22 pages), and the Crawl4AI
+tripped the non-global guard on 22 of 22 pages). Crawl4AI library
+route verified 2026-12-22 on a local JavaScript page (0 to 154
+words); public pages failed at the sandbox egress proxy, and the
+server route is still untested. Full record in
+docs/extraction-trial-2026-12-22.md. Remaining: the Crawl4AI
 paths against a live server. Rendered output stays provisional
 until that contact.

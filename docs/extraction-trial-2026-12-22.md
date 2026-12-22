@@ -128,3 +128,38 @@ measure. The gate passes with conditions, fix-first list:
 Recommendation: extraction becomes default for opened pages with
 Trafilatura installed; fallback-only runs keep the named gap and
 provisional status for listing and pricing shapes.
+
+## Crawl4AI library trial (same day, Hassan approved)
+
+Install cost, measured in this environment: `pip install
+crawl4ai==0.9.6` took 2 minutes 33 seconds and added about 64
+packages (venv 388 MB to 1.1 GB). The documented `crawl4ai-setup`
+runs Playwright install with system dependencies and hung over
+6 minutes in this sandbox; `python -m playwright install chromium`
+alone took 2 minutes 51 seconds, downloaded 131.6 MiB, and left a
+722 MB browser cache. User commands: two, pip install plus the
+Playwright Chromium install. No Docker, no API, no token.
+
+Live results through the extractor path: Reddit core 0 words,
+rendered 0; Google Maps core 20 words, rendered 20; Amazon core
+31 words, rendered not triggered; Wikipedia control core 1,318
+words, rendered not needed. Every public-page rendered attempt
+failed at navigation with ERR_TUNNEL_CONNECTION_FAILED: the
+sandbox egress proxy blocks Chromium, the same proxied-environment
+limit that blocked the wrapper fetch. That is an environment
+failure, not an extraction result, and it must not be read as
+Crawl4AI failing on a normal network.
+
+API shape verified on a local JavaScript page served from
+localhost: core extraction 0 words thin, rendered layer 154 words
+ok in 3.6 seconds, fit_markdown and raw_markdown present as
+assumed, media images list present. The library path rescues a
+JavaScript shell when the browser can reach the page. Images from
+the rendered page are not yet merged into the wrapper image list;
+that stays a named limitation.
+
+Verdict: keep Crawl4AI optional. Install weight is real (about
+1.4 GB total with browser cache, about 5.5 minutes here) and only
+JavaScript-shell pages need it. Library route verified locally;
+public-page rescue and the server route remain unverified until a
+normal-network run.

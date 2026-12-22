@@ -401,8 +401,10 @@ def crawl4ai_server(url):
 
 
 def crawl4ai_library(url):
-    """Run the importable library. Untested against a live install in
-    this repository; failures become named gaps."""
+    """Run the importable library. Verified live 2026-12-22 against a
+    local JavaScript page (0 to 154 words); public pages in the trial
+    sandbox failed at the egress proxy, not in extraction. Failures
+    become named gaps."""
     import asyncio
 
     from crawl4ai import AsyncWebCrawler
@@ -434,8 +436,8 @@ def rendered_markdown(url, gaps):
     if not result:
         gaps.append("Crawl4AI returned no content; core result kept.")
         return None
-    gaps.append("Rendered layer used; Crawl4AI path is untested against a "
-                "live setup in this repository, verify before trusting.")
+    gaps.append("Rendered layer used; Crawl4AI library path verified "
+                "2026-12-22, server path untested, verify before trusting.")
     return result
 
 
