@@ -73,6 +73,6 @@ jobs:
             zh types
           fi
       - name: Test
-        run: python3 -m unittest discover -q
+        run: python3 -m unittest discover -s tests -q
       - name: Validate style-guide tags
         run: python3 -m pip install slopthreshold==2.6.1 && zh tags
