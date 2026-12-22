@@ -6,6 +6,11 @@ in real research rounds.
 
 ## Unreleased (2.3.0-dev)
 
+- Extraction trial 2026-12-22: 22 real pages, fallback ok 14 of 22,
+  chart image recall complete, Trafilatura rescued both fallback
+  failures; gate passes with fix-first list in
+  docs/extraction-trial-2026-12-22.md.
+
 - Merged intake pipeline: bundled `query_intake.py` detects stuffed
   consumer queries deterministically, accounts for every token
   (coverage 1.0 or refused), splits against parent Phase 0 axes, and

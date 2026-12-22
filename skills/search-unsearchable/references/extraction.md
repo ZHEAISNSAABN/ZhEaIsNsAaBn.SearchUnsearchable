@@ -98,10 +98,15 @@ a defect.
 
 ## Verification status
 
-Unit tests cover the core layer offline: chrome removal, metadata,
-main image, chart image with caption, tables, link absolutisation,
-image ranking, private-address refusal, thin-shell gap naming, and
-the no-Trafilatura fallback. Not yet verified: the Crawl4AI paths
-against a live server or live library install, and the planned
-20-page trial across real taxonomy, chart, and blocked pages. Until
-that trial passes, treat rendered output as provisional and say so.
+Unit tests cover the core layer offline. The 22-page real-page
+trial ran 2026-12-22 (docs/extraction-trial-2026-12-22.md in the
+repository): fallback core ok on 14 of 22 pages, thin with named
+gaps on 8 of 22, chart-page image recall complete by img-tag
+count, tables retained on taxonomy pages. Trafilatura rescued the
+two fallback failures on re-run, so install it as the normal core;
+fallback alone is a safety net. Author and date metadata returned
+0 of 22 and are a known weakness. Not yet verified: the wrapper
+fetch and robots path on a normal network (sandbox proxy DNS
+tripped the non-global guard on 22 of 22 pages), and the Crawl4AI
+paths against a live server. Rendered output stays provisional
+until that contact.
