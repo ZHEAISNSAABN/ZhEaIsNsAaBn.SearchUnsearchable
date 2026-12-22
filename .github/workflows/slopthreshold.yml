@@ -33,7 +33,10 @@ jobs:
           python-version: '3.13'
 
       - name: Install SlopThreshold (pinned)
-        run: python -m pip install slopthreshold==2.6.0
+        run: python -m pip install slopthreshold==2.6.1
+
+      - name: Ruff
+        run: python -m pip install ruff && ruff check scripts tests
 
       - name: Unit tests
         run: python -m unittest discover -s tests -v
