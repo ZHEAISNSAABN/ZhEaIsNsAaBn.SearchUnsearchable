@@ -83,7 +83,7 @@ def summarize(events: list[dict[str, object]]) -> dict[str, object]:
     word_counts = [len(str(e.get("query", "")).split()) for e in queries]
     stamps = sorted(parse_timestamp(str(e["at"])) for e in events if e.get("at"))
     elapsed = (stamps[-1] - stamps[0]).total_seconds() if len(stamps) >= 2 else 0
-    depths = [int(e["depth"]) for e in events if isinstance(e.get("depth"), int)]
+    depths = [d for e in events if isinstance((d := e.get("depth")), int)]
     by_depth: dict[str, int] = {}
     for depth in depths:
         by_depth[str(depth)] = by_depth.get(str(depth), 0) + 1
