@@ -4,7 +4,18 @@ SearchUnsearchable, a taxonomy-first search skill for AI agents.
 Versions before public release; dates are when each version was adopted
 in real research rounds.
 
-## 2.3.4 (unreleased)
+## 2.3.5 (unreleased)
+
+- Phase 5 human conclusion: audience mode injected attribute
+  (human versus ai_consumer); human rounds end summary-first with
+  status-labelled conclusions, provisional first line, next step
+  and owner, full evidence layer attached; interactive picker
+  only for human decisions, AI consumers receive structured
+  fields and no picker; round log summary audience,
+  human_summary_present, conclusions_status; human_conclusion
+  floor requires the summary event for human rounds.
+
+## 2.3.4 (2026-12-23)
 
 - Attestation slice: round log skill version attestation event
   (loaded versus expected, stale or missing provisional), intake
