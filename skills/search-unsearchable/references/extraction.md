@@ -103,3 +103,24 @@ wrapper fetch and robots path on a normal network (sandbox proxy
 DNS tripped the non-global guard on 22 of 22 pages). The rendered
 layer trials and the drop decision are recorded in
 docs/extraction-trial-2026-12-22.md.
+
+## Extraction ladder
+
+Rungs, in order, each naming its gap before the next is tried:
+
+1. **Core:** Trafilatura main content, stdlib fallback safety net.
+2. **Structured data:** JSON-LD and microdata extracted into
+   `structured_data`. Conflict rule: visible page text wins;
+   structured values disagreeing with visible title, author, or
+   date are reported in `structured_data.conflicts` and never
+   overwrite metadata. Structured-only values are supported at
+   best: seller markup is authored for search engines.
+3. **Archive fallback:** a thin or blocked page names the archive
+   rung in its gaps. A web archive snapshot may supply content,
+   labelled with snapshot date, supported at best, never current
+   truth, and never a route around a live block for current data.
+4. **PDF rung (next, not built):** PDF text extraction is the
+   next rung to build; until then PDF pages are named gaps.
+5. **OCR and renderer (parked):** unchanged trigger, first live
+   round where a JavaScript or image-only page blocks a real
+   decision. Crawl4AI stays dropped; do not re-propose it.

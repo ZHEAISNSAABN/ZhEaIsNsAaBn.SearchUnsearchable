@@ -499,7 +499,8 @@ without it a standard-library fallback runs at lower quality and
 says so. It returns clean markdown, metadata, tables, links, and
 ranked image locators with captions and source-page provenance.
 JavaScript-built pages are named gaps, not rendered. Open pages
-sequentially, not in parallel bursts; rate-limited, blocked, PDF, and
+sequentially, not in parallel bursts (429 recovery discipline:
+`references/rate-limits.md`); rate-limited, blocked, PDF, and
 OCR-needing pages are named gaps, never bypassed, and claims resting
 on thin extraction are provisional at best. Every provisional claim
 from any part is added to `scripts/provisional_ledger.py` when it is

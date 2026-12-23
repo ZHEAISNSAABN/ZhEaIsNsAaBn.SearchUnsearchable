@@ -1,0 +1,17 @@
+{
+  "description": "Labelled trigger cases from SKILL trigger modes. Mode: skip one known fact; light bounded verification; full design/build/taxonomy/money/public claim.",
+  "cases": [
+    {"request": "What licence is Trafilatura under?", "mode": "skip"},
+    {"request": "What is the current version of Playwright?", "mode": "skip"},
+    {"request": "Check whether this pricing page still says 40 per month", "mode": "light"},
+    {"request": "Verify this vendor claim about GPU requirements", "mode": "light"},
+    {"request": "Compare these two known tools on licence and pricing", "mode": "light"},
+    {"request": "Research hairline types before designing the character system", "mode": "full"},
+    {"request": "Design a taxonomy for logo styles", "mode": "full"},
+    {"request": "Choose a search API to build on, budget approved", "mode": "full"},
+    {"request": "Specify the extraction pipeline for production", "mode": "full"},
+    {"request": "What types of skin tone scales exist?", "mode": "full"},
+    {"request": "Is this claim safe to publish publicly?", "mode": "full"},
+    {"request": "Confirm the release date on the vendor page", "mode": "skip"}
+  ]
+}

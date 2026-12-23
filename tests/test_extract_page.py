@@ -268,3 +268,30 @@ class ExfiltrationAndStdoutTests(unittest.TestCase):
                                       capture_output=True, text=True,
                                       env=env, check=False)
                 self.assertNotIn(secret, done.stdout + done.stderr)
+
+
+class StructuredDataTest(unittest.TestCase):
+    def extract(self, markup: Any) -> Any:
+        return extract_page.extract_html(markup, BASE, force_fallback=True)
+
+    def test_json_ld_microdata_and_conflict(self) -> None:
+        html = """<html><head><title>Visible Title</title>
+        <script type="application/ld+json">
+        {"@type":"Product","name":"Seller Title","price":"40"}
+        </script></head><body><main>
+        <div itemscope itemtype="https://schema.org/Product">
+        <span itemprop="name">Visible Title</span>
+        <span itemprop="price" content="55">55</span></div>
+        <p>""" + "word " * 100 + """</p></main></body></html>"""
+        result = self.extract(html)
+        data = result["structured_data"]
+        self.assertEqual(data["json_ld"][0]["price"], "40")
+        self.assertEqual(data["microdata"][0]["properties"]["price"], "55")
+        self.assertEqual(data["conflicts"][0]["resolution"],
+                         "visible text wins")
+        self.assertEqual(result["title"], "Visible Title")
+
+    def test_thin_names_archive_fallback(self) -> None:
+        result = self.extract("<html><body><p>tiny</p></body></html>")
+        self.assertTrue(any("Archive fallback" in gap
+                            for gap in result["extraction"]["gaps"]))
