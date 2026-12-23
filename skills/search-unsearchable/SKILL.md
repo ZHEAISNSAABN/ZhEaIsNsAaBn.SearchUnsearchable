@@ -1,7 +1,7 @@
 ---
 name: search-unsearchable
 origin: https://github.com/ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable
-version: 2.3.4
+version: 2.3.5
 content_hash: placeholder-filled-at-packaging
 allowed-tools: web search, page opening, image search, bundled scripts
 permissions:
@@ -13,8 +13,9 @@ description: SearchUnsearchable, a taxonomy-first search skill for AI agents. Us
 
 # SearchUnsearchable
 
-A taxonomy-first search protocol. Research in five phases, in order:
-orient, categorize, deep search, verify relations, report. Never start
+A taxonomy-first search protocol. Research in six phases, in order:
+orient, categorize, deep search, verify relations, report,
+human conclusion (Phase 5, audience permitting). Never start
 at a later phase because the topic looks familiar. Familiarity is how
 whole category systems get missed.
 
@@ -46,7 +47,7 @@ the mode plus its floors are how execution is checked.
   delegation, depth 1.
 - **Full:** design, build, model, specify, purchase, or public
   claim; unknown or contested category system; taxonomy, chart, or
-  scale domain. All five phases, protocol lock
+  scale domain. All six phases, protocol lock
   (`references/protocol-lock.md`), declared depth, coverage gate,
   counted diagnostic.
 - Escalate light to full the moment a new category system, a
@@ -56,10 +57,16 @@ the mode plus its floors are how execution is checked.
 Attestation before searching, every mode above skip: record the
 loaded skill version against the expected latest version
 (`round_log.py event attestation "loaded" --skill-version <loaded>
---expected-version <latest>`) and the core sections actually read
+--expected-version <latest> --audience human|ai_consumer`) and the
+core sections actually read
 (`event sections_read "core" --sections trigger_modes,
 presentation_contract,phase_0,phase_1,phase_2,phase_3,phase_4,
-provisional_ledger,merged_intake_extraction`). A stale loaded
+phase_5,provisional_ledger,merged_intake_extraction`). Audience is
+an injected attribute from the caller, never guessed: `human` when
+a person reads the result and decides, `ai_consumer` when another
+skill or agent (naming, logo, any calling prompt) consumes it
+through injected attributes and structured fields. Undeclared
+audience fails the human_conclusion floor. A stale loaded
 version, missing attestation, or unread core section makes the
 round provisional: invocation is not execution, and a partial read
 is not the full process. Run `query_intake.py --gate` before every
@@ -76,7 +83,12 @@ never rounded into a pass.
 
 ## Consumer presentation contract
 
-Every user decision this skill surfaces (depth, provisional
+Interactive picker is for human decisions only. When audience is
+`ai_consumer`, never offer a picker or wizard: the calling skill
+injects choices as prompt attributes and receives structured
+fields back; a presentation event in an ai_consumer round fails
+the presentation_contract floor. When audience is `human`, every
+decision this skill surfaces (depth, provisional
 acceptance, coverage-gate choice, offer-more-depth, mode or budget
 choice) uses the host native picker or wizard card when the host
 supports one: title naming the decision, status or provisional line
@@ -477,11 +489,47 @@ scripts carry the bookkeeping, standard library only:
   computed depth supports asserted depth, not batch-written,
   required scripts evidenced with missing named, presentation
   contract kept, skill version attested and not stale, intake
-  gate evidenced per query, core sections read, provisional entering gates = 0, trigger
+  gate evidenced per query, core sections read, audience declared
+  with human conclusion present for human rounds, provisional entering gates = 0, trigger
   mode used, protocol lock present or absent with amendments named.
 - State freshness: when the sources date from, and what event or date
   should trigger a re-run. Ranges and classifications age, and a stale
   map is worse than a named gap.
+
+## Phase 5: Human conclusion (audience human only)
+
+When the audience is a human, the final step is two layers, summary
+first, evidence attached, never summary instead of evidence:
+
+- **Human layer first.** Plain conclusions in one minute of reading:
+  what was decided or found, what changed, confidence, provisional
+  items named, next step and its owner. No bare numbers, no
+  undefined terms. Every conclusion carries its status label
+  (verified, supported, or provisional); the summary
+  `conclusions_status` is the weakest label present. If anything is
+  provisional, the first line says provisional. A summary stronger
+  than its evidence is a defect, not a style choice.
+- **Evidence layer attached, full best results.** Categories found,
+  covered, and left out with reasons; relations verified, refuted,
+  or nuanced; counted diagnostic; provisional ledger state; sources
+  opened with dates. The human can audit; nothing provisional or
+  blocked is hidden by the summary.
+- **Decisions interactive, human only.** A choice the human must
+  make uses the native picker contract above, one decision per
+  card, exactly one recommended option. No copy-and-eliminate text.
+- Record it: `round_log.py event human_summary "<first line>"
+  --conclusions-status verified|supported|provisional
+  --next-step "<step and owner>"`. Missing summary, missing next
+  step, or provisional evidence under a stronger status fails the
+  human_conclusion floor; `check` exits 2.
+
+When audience is `ai_consumer`, skip the human layer and the
+picker entirely: return the structured fields (coverage list,
+relations with status labels, diagnostic summary fields including
+`audience`, `human_summary_present`, `conclusions_status`,
+provisional ledger, sources) for the calling skill to present in
+its own surface. The consumer decides presentation; this skill
+supplies evidence, not cards.
 
 ## Delegating research
 

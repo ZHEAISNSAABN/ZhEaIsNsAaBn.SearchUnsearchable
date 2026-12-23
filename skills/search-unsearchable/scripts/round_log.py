@@ -27,16 +27,18 @@ PAGE_STATUSES = ("opened", "blocked", "snippet")
 EVENT_KINDS = ("phase", "gap", "provisional", "blocked", "saturation",
                "depth_offer", "depth_override", "note", "category",
                "relation", "script", "decision", "presentation",
-               "attestation", "sections_read")
+               "attestation", "sections_read", "audience", "human_summary")
 PRESENTATION_MODES = ("native_picker", "plain_fallback")
+AUDIENCES = ("human", "ai_consumer")
+CONCLUSION_STATUSES = ("verified", "supported", "provisional")
 BATCH_QUERY_LIMIT = 5
 BATCH_QUERY_WINDOW_SECONDS = 1.0
 BATCH_PAGE_WINDOW_SECONDS = 0.2
 SOFT_CAP_DEPTH = 4
 MEDIAN_WORDS_CEILING = 6
-SKILL_VERSION = "2.3.4-dev"
+SKILL_VERSION = "2.3.5"
 CORE_SECTIONS = ("trigger_modes", "presentation_contract", "phase_0",
-                 "phase_1", "phase_2", "phase_3", "phase_4",
+                 "phase_1", "phase_2", "phase_3", "phase_4", "phase_5",
                  "provisional_ledger", "merged_intake_extraction")
 CANONICAL_TYPES = ("query", "page", "event")
 # Consumer-written aliases seen in the wild; summarize normalizes them
@@ -300,8 +302,15 @@ def script_evidence(events: list[dict[str, object]],
     return required, evidenced, missing
 
 
-def presentation_problems(notes: list[dict[str, object]]) -> tuple[list[str], list[str]]:
-    """Native picker required; plain text only as named fallback."""
+def presentation_problems(notes: list[dict[str, object]],
+                          audience: str = "") -> tuple[list[str], list[str]]:
+    """Picker only for human decisions; AI consumers get structured fields.
+
+    Human: native picker required, plain text only as named fallback,
+    every decision presented. AI consumer: no picker at all, decisions
+    travel as structured attributes injected by the caller, so a
+    presentation event is a contract breach, not evidence.
+    """
     modes: list[str] = []
     problems: list[str] = []
     presentations = [n for n in notes if n.get("kind") == "presentation"]
@@ -318,11 +327,69 @@ def presentation_problems(notes: list[dict[str, object]]) -> tuple[list[str], li
             problems.append(
                 f"presentation {index} plain_fallback without explicit "
                 "fallback_reason (host lacks native picker)")
-    if len(decisions) > len(presentations):
+    if audience == "ai_consumer" and presentations:
+        problems.append(
+            "interactive picker presented to ai_consumer audience; "
+            "AI consumers receive structured fields, no picker")
+    if audience != "ai_consumer" and len(decisions) > len(presentations):
         problems.append(
             f"{len(decisions)} decision events but only "
             f"{len(presentations)} presentation events")
     return modes, problems
+
+
+def audience_problems(notes: list[dict[str, object]],
+                      provisional: bool) -> tuple[str, bool, str, list[str]]:
+    """Phase 5 audience mode and human conclusion evidence.
+
+    Audience is an injected attribute, declared before the round on an
+    attestation or audience event: human or ai_consumer. Human rounds
+    must end with a human_summary event: plain conclusions first,
+    weakest conclusions_status label, provisional named in the first
+    line when anything is provisional, and a next step with owner.
+    AI consumer rounds need no human summary; the structured summary
+    fields are the deliverable and no picker is offered.
+    """
+    audience = ""
+    for note in notes:
+        raw = str(note.get("audience") or "").strip().lower()
+        if raw in ("ai", "consumer", "ai-consumer"):
+            raw = "ai_consumer"
+        if raw:
+            audience = raw
+    summaries = [n for n in notes if n.get("kind") == "human_summary"]
+    present = bool(summaries)
+    status = str(summaries[-1].get("conclusions_status") or "") if present else ""
+    problems: list[str] = []
+    if audience not in AUDIENCES:
+        problems.append(
+            f"audience {audience!r} not declared as human or ai_consumer "
+            "(injected attribute on attestation or audience event)")
+        return audience, present, status, problems
+    if audience == "human":
+        if not present:
+            problems.append(
+                "human audience without human_summary event: Phase 5 "
+                "conclusions first, evidence layer attached")
+        else:
+            note = summaries[-1]
+            if status not in CONCLUSION_STATUSES:
+                problems.append(
+                    f"conclusions_status {status!r} is not verified, "
+                    "supported, or provisional")
+            if not str(note.get("next_step") or "").strip():
+                problems.append("human_summary without next_step and owner")
+            first_line = str(note.get("message") or "").splitlines()[0:1]
+            if provisional and status != "provisional":
+                problems.append(
+                    "provisional evidence but conclusions_status is "
+                    f"{status!r}, not provisional")
+            if status == "provisional" and not (
+                    first_line and "provisional" in first_line[0].lower()):
+                problems.append(
+                    "provisional conclusions must say provisional in "
+                    "the first line of the human summary")
+    return audience, present, status, problems
 
 
 def _version_tuple(value: object) -> tuple[int, ...] | None:
@@ -435,13 +502,18 @@ def summarize(events: list[dict[str, object]]) -> dict[str, object]:
     depth_provisional = asserted_depth > evidence_depth
     required_scripts, evidenced_scripts, missing_scripts = script_evidence(
         events, queries, pages, notes)
-    presentation_modes, presentation_issues = presentation_problems(notes)
     attested_version, expected_version, version_stale, attest_issues = attestation_problems(notes)
     intake_issues = intake_problems(queries)
     sections_read, sections_unread, sections_issues = sections_problems(notes)
-    provisional = bool(exec_problems or batch or depth_provisional
-                       or missing_scripts or presentation_issues
-                       or attest_issues or intake_issues or sections_issues)
+    evidence_provisional = bool(
+        exec_problems or batch or depth_provisional or missing_scripts
+        or attest_issues or intake_issues or sections_issues
+        or any(n.get("kind") == "provisional" for n in notes))
+    audience, human_summary_present, conclusions_status, audience_issues = \
+        audience_problems(notes, evidence_provisional)
+    presentation_modes, presentation_issues = presentation_problems(notes, audience)
+    provisional = bool(evidence_provisional or presentation_issues
+                       or audience_issues)
     floors = {
         "stuffed_zero": stuffed == 0,
         "median_words_ceiling": median <= MEDIAN_WORDS_CEILING,
@@ -457,6 +529,7 @@ def summarize(events: list[dict[str, object]]) -> dict[str, object]:
         "skill_version_attestation": not attest_issues,
         "intake_gate_evidence": not intake_issues and bool(queries),
         "core_sections_read": not sections_issues,
+        "human_conclusion": not audience_issues,
     }
     return {
         "all_floors_pass": all(floors.values()) and len(queries) > 0,
@@ -496,6 +569,10 @@ def summarize(events: list[dict[str, object]]) -> dict[str, object]:
         "sections_problems": sections_issues,
         "presentation_modes": presentation_modes,
         "presentation_problems": presentation_issues,
+        "audience": audience,
+        "human_summary_present": human_summary_present,
+        "conclusions_status": conclusions_status,
+        "audience_problems": audience_issues,
         "median_words": median,
         "query_word_counts": word_counts,
         "integrity_problems": problems,
@@ -638,6 +715,14 @@ def build_parser() -> argparse.ArgumentParser:
                        help="Comma-separated core sections for sections_read.")
     event.add_argument("--fallback-reason", default="",
                        help="Why plain_fallback was used; required then.")
+    event.add_argument("--audience", choices=AUDIENCES, default="",
+                       help="Injected audience attribute: human or "
+                            "ai_consumer, on attestation/audience event.")
+    event.add_argument("--conclusions-status", choices=CONCLUSION_STATUSES,
+                       default="",
+                       help="Weakest conclusion label on human_summary.")
+    event.add_argument("--next-step", default="",
+                       help="Next step and owner on human_summary.")
     event.add_argument("--at", default="", help="Event timestamp override (ISO 8601).")
 
     tail = subparsers.add_parser("tail", help="Print recent events; --follow prints new ones as appended.")
@@ -700,6 +785,9 @@ def main(argv: list[str] | None = None) -> int:
                      "skill_version": args.skill_version,
                      "expected_version": args.expected_version,
                      "sections": [s.strip() for s in args.sections.split(",") if s.strip()],
+                     "audience": args.audience,
+                     "conclusions_status": args.conclusions_status,
+                     "next_step": args.next_step,
                      "depth": check_depth(args.depth, args.override),
                      "at": _timestamp(args)}
             print(json.dumps(append_event(path, event), ensure_ascii=False))

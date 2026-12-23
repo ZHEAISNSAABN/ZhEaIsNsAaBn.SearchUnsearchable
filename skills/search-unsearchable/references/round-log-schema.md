@@ -22,7 +22,7 @@ nobody invents their own field names. A real fixture lives at
 | --- | --- |
 | `query` | `text` (default), `image`, `chart` |
 | `page` | no kind; outcome is `status` |
-| `event` | `phase`, `gap`, `provisional`, `blocked`, `saturation`, `depth_offer`, `depth_override`, `note`, `category`, `relation`, `script`, `decision`, `presentation`, `attestation`, `sections_read` |
+| `event` | `phase`, `gap`, `provisional`, `blocked`, `saturation`, `depth_offer`, `depth_override`, `note`, `category`, `relation`, `script`, `decision`, `presentation`, `attestation`, `sections_read`, `audience`, `human_summary` |
 
 ## Fields
 
@@ -51,6 +51,9 @@ Every event carries `seq`, `type`, `at`, and `depth`. Per type:
 | `skill_version` | event | loaded skill version on an `attestation` event |
 | `expected_version` | event | expected latest version on an `attestation` event |
 | `sections` | event | core section slugs read, on a `sections_read` event |
+| `audience` | event | injected `human` or `ai_consumer`, on `attestation` or `audience` event |
+| `conclusions_status` | event | weakest label `verified`/`supported`/`provisional`, on `human_summary` |
+| `next_step` | event | next step and owner, on `human_summary` |
 
 Example lines:
 
@@ -121,13 +124,24 @@ hand-typed count cannot hide a stuffed query.
   `intake_problems`.
 - Sections read: a `sections_read` event lists core sections
   (`trigger_modes`, `presentation_contract`, `phase_0` to
-  `phase_4`, `provisional_ledger`, `merged_intake_extraction`);
+  `phase_5`, `provisional_ledger`, `merged_intake_extraction`);
   unread core lands in `sections_unread`, fails
   `core_sections_read`, provisional.
-- Presentation: `decision` events need matching `presentation`
-  events; mode `native_picker`, or `plain_fallback` with an
-  explicit `fallback_reason`. Violations fail
-  `presentation_contract`.
+- Presentation: picker is human-only. Human rounds: `decision`
+  events need matching `presentation` events; mode
+  `native_picker`, or `plain_fallback` with an explicit
+  `fallback_reason`. AI consumer rounds: any presentation event
+  fails; decisions travel as structured injected attributes.
+  Violations fail `presentation_contract`.
+- Audience and Phase 5: `audience` (`human` or `ai_consumer`) is
+  an injected attribute declared on the attestation or an
+  `audience` event; undeclared fails `human_conclusion`. Human
+  rounds require a `human_summary` event (conclusions first,
+  `conclusions_status` weakest label, provisional named in the
+  first line when anything is provisional, `next_step` with
+  owner); summary fields `audience`, `human_summary_present`,
+  `conclusions_status`, `audience_problems`. AI consumer rounds
+  require no human summary; structured fields are the deliverable.
 - Failing fixtures: `examples/round-log-old-partial-failing.jsonl`
   (stale 2.3.0, partial sections, stuffed queries, no intake,
   missing query_intake/extract_page) and
@@ -140,4 +154,4 @@ hand-typed count cannot hide a stuffed query.
   `snippet_only`, `elapsed_seconds`, `max_depth_reached`,
   `depth_overrides`, `compliance_floors`, `all_floors_pass`, plus
   the execution, depth, batch, script, presentation, attestation,
-  intake, and sections fields above.
+  intake, sections, and audience fields above.

@@ -225,10 +225,10 @@ class EnforcementTests(unittest.TestCase):
 
     def test_seq_assigned_and_integrity_passes(self) -> None:
         self.run_cli("event", "attestation", "loaded skill",
-                     "--skill-version", "2.3.4", "--expected-version", "2.3.4",
+                     "--skill-version", "2.3.4", "--expected-version", "2.3.4", "--audience", "human",
                      "--at", "2026-12-23T11:58:00+00:00")
         self.run_cli("event", "sections_read", "core sections",
-                     "--sections", "trigger_modes,presentation_contract,phase_0,phase_1,phase_2,phase_3,phase_4,provisional_ledger,merged_intake_extraction",
+                     "--sections", "trigger_modes,presentation_contract,phase_0,phase_1,phase_2,phase_3,phase_4,phase_5,provisional_ledger,merged_intake_extraction",
                      "--at", "2026-12-23T11:59:00+00:00")
         self.run_cli("event", "script", "query_intake gate ran",
                      "--script", "query_intake",
@@ -241,8 +241,12 @@ class EnforcementTests(unittest.TestCase):
                      "--at", "2026-12-23T12:02:00+00:00")
         self.run_cli("page", "https://example.invalid/a",
                      "--at", "2026-12-23T12:03:00+00:00")
+        self.run_cli("event", "human_summary", "Verified: shape taxonomy found.",
+                     "--conclusions-status", "verified",
+                     "--next-step", "user decides",
+                     "--at", "2026-12-23T12:04:00+00:00")
         lines = [json.loads(x) for x in Path(self.path).read_text().splitlines()]
-        self.assertEqual([e["seq"] for e in lines], [1, 2, 3, 4, 5, 6])
+        self.assertEqual([e["seq"] for e in lines], [1, 2, 3, 4, 5, 6, 7])
         summary = json.loads(self.run_cli("summary").stdout)
         self.assertEqual(summary["integrity_problems"], [])
         self.assertTrue(summary["all_floors_pass"])
@@ -265,10 +269,10 @@ class EnforcementTests(unittest.TestCase):
 
     def test_claimed_summary_mismatch_rejected_match_passes(self) -> None:
         self.run_cli("event", "attestation", "loaded skill",
-                     "--skill-version", "2.3.4", "--expected-version", "2.3.4",
+                     "--skill-version", "2.3.4", "--expected-version", "2.3.4", "--audience", "human",
                      "--at", "2026-12-23T11:58:00+00:00")
         self.run_cli("event", "sections_read", "core sections",
-                     "--sections", "trigger_modes,presentation_contract,phase_0,phase_1,phase_2,phase_3,phase_4,provisional_ledger,merged_intake_extraction",
+                     "--sections", "trigger_modes,presentation_contract,phase_0,phase_1,phase_2,phase_3,phase_4,phase_5,provisional_ledger,merged_intake_extraction",
                      "--at", "2026-12-23T11:59:00+00:00")
         self.run_cli("event", "script", "query_intake gate ran",
                      "--script", "query_intake",
@@ -281,6 +285,10 @@ class EnforcementTests(unittest.TestCase):
                      "--at", "2026-12-23T12:02:00+00:00")
         self.run_cli("page", "https://example.invalid/a",
                      "--at", "2026-12-23T12:03:00+00:00")
+        self.run_cli("event", "human_summary", "Verified: shape taxonomy found.",
+                     "--conclusions-status", "verified",
+                     "--next-step", "user decides",
+                     "--at", "2026-12-23T12:04:00+00:00")
         good = Path(self.temp.name) / "good.json"
         good.write_text(json.dumps({"searches": 1, "stuffed_count": 0}))
         self.assertEqual(self.run_cli("check", "--summary", str(good)).returncode, 0)
@@ -356,7 +364,8 @@ class ExecutionEvidenceTests(unittest.TestCase):
     def evidenced_events(self) -> list[dict[str, object]]:
         return [
             {"type": "event", "kind": "attestation", "skill_version": "2.3.4",
-             "expected_version": "2.3.4", "message": "loaded", "seq": 1,
+             "expected_version": "2.3.4", "audience": "human",
+             "message": "loaded", "seq": 1,
              "depth": 1, "at": "2026-12-23T11:58:00+00:00"},
             {"type": "event", "kind": "sections_read",
              "sections": list(round_log.CORE_SECTIONS), "message": "core",
@@ -374,6 +383,10 @@ class ExecutionEvidenceTests(unittest.TestCase):
             {"type": "page", "url": "https://example.invalid/a",
              "status": "opened", "seq": 6, "depth": 1,
              "at": "2026-12-23T12:03:00+00:00"},
+            {"type": "event", "kind": "human_summary",
+             "message": "Verified: shape taxonomy found.",
+             "conclusions_status": "verified", "next_step": "user decides",
+             "seq": 7, "depth": 1, "at": "2026-12-23T12:04:00+00:00"},
         ]
 
     def test_evidenced_round_passes(self) -> None:
@@ -444,10 +457,10 @@ class ExecutionEvidenceTests(unittest.TestCase):
     def test_presentation_contract_modes(self) -> None:
         events = [*self.evidenced_events(),
             {"type": "event", "kind": "decision", "message": "depth choice",
-             "seq": 7, "depth": 1, "at": "2026-12-23T12:04:00+00:00"},
+             "seq": 8, "depth": 1, "at": "2026-12-23T12:05:00+00:00"},
             {"type": "event", "kind": "presentation",
              "presentation_mode": "plain_fallback", "message": "depth choice",
-             "seq": 8, "depth": 1, "at": "2026-12-23T12:05:00+00:00"}]
+             "seq": 9, "depth": 1, "at": "2026-12-23T12:06:00+00:00"}]
         summary = round_log.summarize(events)
         self.assertEqual(summary["presentation_modes"], ["plain_fallback"])
         self.assertFalse(summary["compliance_floors"]["presentation_contract"])
@@ -511,3 +524,67 @@ class ExecutionEvidenceTests(unittest.TestCase):
             [sys.executable, str(SCRIPT), "--file", str(fixture), "check"],
             capture_output=True, text=True, check=False)
         self.assertEqual(completed.returncode, 2)
+
+
+class HumanConclusionTests(unittest.TestCase):
+    """2.3.5 Phase 5: audience mode, human summary, picker only human."""
+
+    def base(self, audience: str) -> list[dict[str, object]]:
+        events = ExecutionEvidenceTests().evidenced_events()
+        events[0]["audience"] = audience
+        return events
+
+    def test_human_without_summary_fails_floor(self) -> None:
+        events = [e for e in self.base("human")
+                  if e.get("kind") != "human_summary"]
+        summary = round_log.summarize(events)
+        self.assertEqual(summary["audience"], "human")
+        self.assertFalse(summary["human_summary_present"])
+        self.assertFalse(summary["compliance_floors"]["human_conclusion"])
+        self.assertFalse(summary["all_floors_pass"])
+
+    def test_human_with_summary_passes_and_labels(self) -> None:
+        summary = round_log.summarize(self.base("human"))
+        self.assertTrue(summary["human_summary_present"])
+        self.assertEqual(summary["conclusions_status"], "verified")
+        self.assertTrue(summary["compliance_floors"]["human_conclusion"])
+        self.assertTrue(summary["all_floors_pass"])
+
+    def test_provisional_must_be_first_line_and_status(self) -> None:
+        events = self.base("human")
+        events.append({"type": "event", "kind": "provisional",
+                       "message": "price unverified", "seq": 8, "depth": 1,
+                       "at": "2026-12-23T12:05:00+00:00"})
+        summary = round_log.summarize(events)
+        self.assertFalse(summary["compliance_floors"]["human_conclusion"])
+        events[-2]["conclusions_status"] = "provisional"
+        events[-2]["message"] = "Provisional: price unverified.\nDetails follow."
+        summary = round_log.summarize(events)
+        self.assertTrue(summary["compliance_floors"]["human_conclusion"])
+        self.assertEqual(summary["conclusions_status"], "provisional")
+
+    def test_ai_consumer_no_summary_no_picker_structured(self) -> None:
+        events = [e for e in self.base("ai_consumer")
+                  if e.get("kind") != "human_summary"]
+        events.append({"type": "event", "kind": "decision",
+                       "message": "depth=2 injected", "seq": 8, "depth": 1,
+                       "at": "2026-12-23T12:05:00+00:00"})
+        summary = round_log.summarize(events)
+        self.assertEqual(summary["audience"], "ai_consumer")
+        self.assertFalse(summary["human_summary_present"])
+        self.assertTrue(summary["compliance_floors"]["human_conclusion"])
+        self.assertTrue(summary["compliance_floors"]["presentation_contract"])
+        self.assertTrue(summary["all_floors_pass"])
+        events.append({"type": "event", "kind": "presentation",
+                       "presentation_mode": "native_picker",
+                       "message": "depth choice", "seq": 9, "depth": 1,
+                       "at": "2026-12-23T12:06:00+00:00"})
+        summary = round_log.summarize(events)
+        self.assertFalse(summary["compliance_floors"]["presentation_contract"])
+
+    def test_undeclared_audience_fails(self) -> None:
+        events = self.base("human")
+        del events[0]["audience"]
+        summary = round_log.summarize(events)
+        self.assertEqual(summary["audience"], "")
+        self.assertFalse(summary["compliance_floors"]["human_conclusion"])

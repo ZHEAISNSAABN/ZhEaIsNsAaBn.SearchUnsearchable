@@ -71,8 +71,8 @@ class BundleComplianceFloorsTest(unittest.TestCase):
                     capture_output=True, text=True, check=False)
 
             run("event", "attestation", "loaded", "--skill-version", "2.3.4",
-                "--expected-version", "2.3.4", "--at", "2026-12-23T11:58:00+00:00")
-            run("event", "sections_read", "core", "--sections", "trigger_modes,presentation_contract,phase_0,phase_1,phase_2,phase_3,phase_4,provisional_ledger,merged_intake_extraction",
+                "--expected-version", "2.3.4", "--audience", "human", "--at", "2026-12-23T11:58:00+00:00")
+            run("event", "sections_read", "core", "--sections", "trigger_modes,presentation_contract,phase_0,phase_1,phase_2,phase_3,phase_4,phase_5,provisional_ledger,merged_intake_extraction",
                 "--at", "2026-12-23T11:59:00+00:00")
             self.assertEqual(run(
                 "event", "script", "query_intake gate ran",
@@ -89,6 +89,10 @@ class BundleComplianceFloorsTest(unittest.TestCase):
             self.assertEqual(
                 run("page", "https://example.invalid/chart",
                     "--at", "2026-12-23T12:03:00+00:00").returncode, 0)
+            run("event", "human_summary", "Verified: shape taxonomy found.",
+                "--conclusions-status", "verified",
+                "--next-step", "user decides",
+                "--at", "2026-12-23T12:04:00+00:00")
             checked = run("check")
             self.assertEqual(checked.returncode, 0, checked.stderr)
             summary = json.loads(checked.stdout)
