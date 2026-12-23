@@ -19,7 +19,12 @@ counts only, because a single grade hides which failure returned.
   evidenced, missing named; decisions presented by native picker
   or named plain fallback; skill version attested and not stale
   below expected; intake gate evidenced on every query; core
-  SKILL.md sections read, unread named. Round log summary
+  SKILL.md sections read, unread named; audience declared
+  (human or ai_consumer injected attribute), human rounds ending
+  in a Phase 5 human summary with conclusions_status weakest
+  label, provisional first line when provisional, next step and
+  owner, evidence layer attached; ai_consumer rounds structured
+  fields only, no picker. Round log summary
   computes these; any miss makes the diagnostic provisional.
 - Searches run, root versus delegated.
 - Median query length in words.
@@ -71,7 +76,8 @@ event per page opened, blocked, or snippet-only, each timestamped in
 a JSONL log. `round_log.py summary` computes searches (logged versus executed),
 median query words, stuffed-query count, pages opened, computed
 depth, batch-written state, missing required scripts, presentation
-modes, and elapsed time from the recorded timestamps. Any missing
+modes, audience, human_summary_present, conclusions_status, and
+elapsed time from the recorded timestamps. Any missing
 execution or script evidence, asserted depth above computed depth,
 or batch-written log makes the diagnostic provisional, stated in
 `diagnostic_status`. The event schema is the contract in
