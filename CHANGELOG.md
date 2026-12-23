@@ -4,7 +4,16 @@ SearchUnsearchable, a taxonomy-first search skill for AI agents.
 Versions before public release; dates are when each version was adopted
 in real research rounds.
 
-## 2.3.1 (unreleased)
+## 2.3.2 (unreleased)
+
+- Round log schema contract: references/round-log-schema.md fixes
+  canonical type query/page/event with kind as subfield and the
+  seq/at/query/words/url/status/depth fields; query events carry
+  computed words; summarize normalizes consumer aliases kind
+  text/search to query and kind page/open to page instead of
+  counting zero; examples/round-log-sample.jsonl real fixture.
+
+## 2.3.1 (2026-12-23)
 
 - Enforcement slice: round log per-query word counts, median
   ceiling 6 floor, sequenced timestamp-ordered diagnostic

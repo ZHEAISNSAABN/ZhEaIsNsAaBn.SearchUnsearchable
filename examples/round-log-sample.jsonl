@@ -1,0 +1,5 @@
+{"type": "event", "kind": "phase", "message": "Phase 0 map: programmable search, grounding, agent search", "category": "google-search-api", "retry_after": 0.0, "depth": 1, "at": "2026-12-23T12:44:49+00:00", "seq": 1}
+{"type": "query", "query": "Google Programmable Search JSON API key", "words": 6, "kind": "text", "delegated": false, "depth": 1, "at": "2026-12-23T12:44:55+00:00", "seq": 2}
+{"type": "query", "query": "Gemini grounding Google Search API", "words": 5, "kind": "text", "delegated": false, "depth": 1, "at": "2026-12-23T12:44:56+00:00", "seq": 3}
+{"type": "query", "query": "Vertex AI Search grounding API pricing", "words": 6, "kind": "text", "delegated": false, "depth": 1, "at": "2026-12-23T12:44:57+00:00", "seq": 4}
+{"type": "page", "url": "https://docs.cloud.google.com/gemini/platform/models/tools/grounding/grounding-with-google-search", "status": "opened", "retry_after": 0.0, "depth": 1, "at": "2026-12-23T12:45:30+00:00", "seq": 5}

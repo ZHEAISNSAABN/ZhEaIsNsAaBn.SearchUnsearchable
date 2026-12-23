@@ -63,7 +63,11 @@ Capture the round as it runs with the bundled
 event per page opened, blocked, or snippet-only, each timestamped in
 a JSONL log. `round_log.py summary` computes searches, median query
 words, stuffed-query count, pages opened, and elapsed time from the
-recorded timestamps. Counts reconstructed after the round are
+recorded timestamps. The event schema is the contract in
+`references/round-log-schema.md`: canonical `type` query/page/event,
+`kind` as subfield, fields seq/at/query/words/url/status/depth;
+old consumer aliases (kind text/search, kind page/open) are
+normalized on read. Counts reconstructed after the round are
 estimates; counts from the log are the diagnostic.
 
 `scripts/diagnostic.py` in this repository still counts a plain query
