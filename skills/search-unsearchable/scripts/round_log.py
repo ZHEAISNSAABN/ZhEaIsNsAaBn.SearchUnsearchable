@@ -122,6 +122,9 @@ def summarize(events: list[dict[str, object]]) -> dict[str, object]:
         "delegated_searches": sum(1 for e in queries if e.get("delegated")),
         "pages_opened": opened,
         "pages_blocked": sum(1 for e in pages if e.get("status") == "blocked"),
+        "max_retry_after_seconds": max(
+            (r for e in events if isinstance((r := e.get("retry_after")), (int, float))),
+            default=0),
         "snippet_only": sum(1 for e in pages if e.get("status") == "snippet"),
         "elapsed_seconds": elapsed,
         "first_event": stamps[0].isoformat() if stamps else None,
@@ -217,6 +220,8 @@ def build_parser() -> argparse.ArgumentParser:
     page.add_argument("--depth", type=int, default=1, help="Recursion layer, default 1; above 4 needs --override.")
     page.add_argument("--override", action="store_true",
                       help="User explicitly approved depth above the soft cap 4.")
+    page.add_argument("--retry-after", type=float, default=0.0,
+                      help="Retry-After seconds when blocked (429 recovery).")
     page.add_argument("--at", default="", help="Event timestamp override (ISO 8601).")
 
     event = subparsers.add_parser("event", help="Record an immediate backbone notification event.")
@@ -227,6 +232,8 @@ def build_parser() -> argparse.ArgumentParser:
     event.add_argument("--category", default="", help="Category the event belongs to.")
     event.add_argument("--override", action="store_true",
                        help="User explicitly approved depth above the soft cap 4.")
+    event.add_argument("--retry-after", type=float, default=0.0,
+                       help="Retry-After seconds for blocked events.")
     event.add_argument("--at", default="", help="Event timestamp override (ISO 8601).")
 
     tail = subparsers.add_parser("tail", help="Print recent events; --follow prints new ones as appended.")
@@ -264,12 +271,14 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "page":
             event = {"type": "page", "url": args.url, "status": args.status,
+                     "retry_after": args.retry_after,
                      "depth": check_depth(args.depth, args.override), "at": _timestamp(args)}
             print(json.dumps(append_event(path, event), ensure_ascii=False))
             return 0
         if args.command == "event":
             event = {"type": "event", "kind": args.kind, "message": args.message,
-                     "category": args.category, "depth": check_depth(args.depth, args.override),
+                     "category": args.category, "retry_after": args.retry_after,
+                     "depth": check_depth(args.depth, args.override),
                      "at": _timestamp(args)}
             print(json.dumps(append_event(path, event), ensure_ascii=False))
             return 0

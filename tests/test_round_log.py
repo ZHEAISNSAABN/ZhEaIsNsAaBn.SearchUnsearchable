@@ -186,5 +186,16 @@ class DepthAndEventTests(unittest.TestCase):
         self.assertIn("Phase 0", follow.stdout)
 
 
+    def test_retry_after_recorded(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "round-log.jsonl"
+            self.assertEqual(round_log.main(
+                ["--file", str(log), "page", "https://example.invalid/x",
+                 "--status", "blocked", "--retry-after", "120"]), 0)
+            summary = round_log.summarize(round_log.read_events(log))
+            self.assertEqual(summary["max_retry_after_seconds"], 120.0)
+            self.assertEqual(summary["pages_blocked"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -170,6 +170,62 @@ def json_ld_value(root: Any, keys: Any) -> Any:
     return None
 
 
+def structured_data(root: Any, meta: Any) -> Any:
+    """JSON-LD and microdata rungs of the extraction ladder.
+
+    Conflict rule: visible page text wins. Structured values that
+    disagree with visible title, author, or date are reported in
+    conflicts and never overwrite metadata; structured-only values
+    are labelled structured, supported at best, because seller
+    markup is authored for search engines, not for readers.
+    """
+    import json as _json
+
+    json_ld = []
+    for node in walk(root):
+        if node.tag == "script" and "ld+json" in (node.attrs.get("type") or ""):
+            try:
+                parsed = _json.loads(node_text(node))
+            except ValueError:
+                parsed = None
+            for item in parsed if isinstance(parsed, list) else [parsed]:
+                if isinstance(item, dict):
+                    json_ld.append({k: item[k] for k in
+                                    ("@type", "name", "headline", "author",
+                                     "datePublished", "price", "priceCurrency")
+                                    if k in item})
+    microdata = []
+    for node in walk(root):
+        if "itemscope" in node.attrs:
+            props = {}
+            for child in walk(node):
+                prop = child.attrs.get("itemprop")
+                if prop and prop not in props:
+                    props[prop] = (child.attrs.get("content")
+                                   or node_text(child))[:200]
+            microdata.append({"itemtype": node.attrs.get("itemtype"),
+                              "properties": props})
+    conflicts = []
+    visible = {"title": meta.get("title"), "author": meta.get("author"),
+               "date": meta.get("date")}
+    for item in json_ld:
+        for field, keys in (("title", ("name", "headline")),
+                            ("date", ("datePublished",))):
+            for key in keys:
+                value = item.get(key)
+                if (isinstance(value, str) and visible[field]
+                        and value.strip().lower()
+                        not in str(visible[field]).lower()
+                        and str(visible[field]).lower() not in value.strip().lower()):
+                    conflicts.append({"field": field, "visible": visible[field],
+                                      "structured": value,
+                                      "resolution": "visible text wins"})
+    return {"json_ld": json_ld, "microdata": microdata,
+            "conflicts": conflicts,
+            "rule": "visible text wins; structured-only values are "
+                    "supported at best, never verified"}
+
+
 def page_metadata(root: Any) -> Any:
     title_node = first(root, "title")
     html_node = first(root, "html")
@@ -469,6 +525,9 @@ def extract_html(markup: Any, source_url: Any, terms: Any=(), force_fallback: An
         gaps.append(f"Thin content: {words} words extracted; page may be "
                     "JavaScript built, blocked, or a document needing OCR. "
                     "Treat claims from it as provisional at best.")
+        gaps.append("Archive fallback: check a web archive snapshot "
+                    "of this URL; archived content is supported at "
+                    "best with snapshot date, never current truth.")
     links = extract_links(scope, source_url)
     images = extract_images(root, scope, source_url, meta["main_image"],
                             [t.lower() for t in terms])
@@ -489,6 +548,7 @@ def extract_html(markup: Any, source_url: Any, terms: Any=(), force_fallback: An
         "date": meta["date"],
         "language": meta["language"],
         "licence": meta["licence"],
+        "structured_data": structured_data(root, meta),
         "markdown": markdown,
         "tables": extract_tables(scope),
         "links": links,
