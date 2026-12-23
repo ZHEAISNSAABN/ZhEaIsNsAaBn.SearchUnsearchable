@@ -12,8 +12,12 @@ counts only, because a single grade hides which failure returned.
   declared and reached, protocol lock and amendments.
 - Compliance floors, pass or defect each: stuffed searched as
   written = 0; pages opened > 0 or every failure a named gap;
-  provisional entering defaults, tests, or gates = 0. Round log
-  summary computes the first two and depth override recording.
+  provisional entering defaults, tests, or gates = 0; logged
+  queries all executed with results and executed_at evidence;
+  asserted depth supported by computed category/page/relation
+  depth; log not batch-written; required bundled scripts
+  evidenced, missing named; decisions presented by native picker
+  or named plain fallback. Round log summary computes these.
 - Searches run, root versus delegated.
 - Median query length in words.
 - Stuffed-query count: queries with eight or more keywords.
@@ -61,9 +65,13 @@ blocks the lock.
 Capture the round as it runs with the bundled
 `scripts/round_log.py`: one `query` event per search and one `page`
 event per page opened, blocked, or snippet-only, each timestamped in
-a JSONL log. `round_log.py summary` computes searches, median query
-words, stuffed-query count, pages opened, and elapsed time from the
-recorded timestamps. The event schema is the contract in
+a JSONL log. `round_log.py summary` computes searches (logged versus executed),
+median query words, stuffed-query count, pages opened, computed
+depth, batch-written state, missing required scripts, presentation
+modes, and elapsed time from the recorded timestamps. Any missing
+execution or script evidence, asserted depth above computed depth,
+or batch-written log makes the diagnostic provisional, stated in
+`diagnostic_status`. The event schema is the contract in
 `references/round-log-schema.md`: canonical `type` query/page/event,
 `kind` as subfield, fields seq/at/query/words/url/status/depth;
 old consumer aliases (kind text/search, kind page/open) are
