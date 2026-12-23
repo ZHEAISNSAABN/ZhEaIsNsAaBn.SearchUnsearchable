@@ -25,7 +25,12 @@ STUFFED_MIN_WORDS = 8
 QUERY_KINDS = ("text", "image", "chart")
 PAGE_STATUSES = ("opened", "blocked", "snippet")
 EVENT_KINDS = ("phase", "gap", "provisional", "blocked", "saturation",
-               "depth_offer", "depth_override", "note")
+               "depth_offer", "depth_override", "note", "category",
+               "relation", "script", "decision", "presentation")
+PRESENTATION_MODES = ("native_picker", "plain_fallback")
+BATCH_QUERY_LIMIT = 5
+BATCH_QUERY_WINDOW_SECONDS = 1.0
+BATCH_PAGE_WINDOW_SECONDS = 0.2
 SOFT_CAP_DEPTH = 4
 MEDIAN_WORDS_CEILING = 6
 CANONICAL_TYPES = ("query", "page", "event")
@@ -157,7 +162,162 @@ def integrity_problems(events: list[dict[str, object]]) -> list[str]:
         if previous_at is not None and stamp < previous_at:
             problems.append(f"event {index} timestamp out of order")
         previous_at = stamp
+    problems.extend(batch_problems(events))
     return problems
+
+
+def _event_stamps(events: list[dict[str, object]], event_type: str) -> list[datetime]:
+    stamps: list[datetime] = []
+    for event in events:
+        if event.get("type") == event_type and event.get("at"):
+            try:
+                stamps.append(parse_timestamp(str(event["at"])))
+            except RoundLogError:
+                continue
+    return stamps
+
+
+def batch_problems(events: list[dict[str, object]]) -> list[str]:
+    """Flag logs written in a batch after the fact, not as events ran.
+
+    More than five query events inside one second, or two page
+    events inside 0.2 seconds, is implausible for sequential host
+    search and page opening; the consumer defect log batched orbit
+    queries within about 0.5s and page opens within 0.1s.
+    """
+    problems: list[str] = []
+    query_stamps = _event_stamps(events, "query")
+    for index in range(len(query_stamps) - BATCH_QUERY_LIMIT):
+        span = (query_stamps[index + BATCH_QUERY_LIMIT]
+                - query_stamps[index]).total_seconds()
+        if span <= BATCH_QUERY_WINDOW_SECONDS:
+            problems.append(
+                f"batch_written: {BATCH_QUERY_LIMIT + 1} queries within "
+                f"{span:.3f}s (limit {BATCH_QUERY_LIMIT} per "
+                f"{BATCH_QUERY_WINDOW_SECONDS:.0f}s)")
+            break
+    page_stamps = _event_stamps(events, "page")
+    for index in range(len(page_stamps) - 1):
+        span = (page_stamps[index + 1] - page_stamps[index]).total_seconds()
+        if 0 <= span <= BATCH_PAGE_WINDOW_SECONDS:
+            problems.append(
+                f"batch_written: page events within {span:.3f}s "
+                f"(sequential opens need more than "
+                f"{BATCH_PAGE_WINDOW_SECONDS}s)")
+            break
+    return problems
+
+
+def _is_count(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def execution_problems(queries: list[dict[str, object]]) -> list[str]:
+    """A logged query is intention; results + executed_at is execution."""
+    problems: list[str] = []
+    for index, query in enumerate(queries, start=1):
+        missing = []
+        if not _is_count(query.get("results")):
+            missing.append("results count")
+        executed_at = query.get("executed_at")
+        if not executed_at:
+            missing.append("executed_at")
+        else:
+            try:
+                parse_timestamp(str(executed_at))
+            except RoundLogError:
+                missing.append("valid executed_at")
+        if missing:
+            problems.append(
+                f"query {index} missing execution evidence: "
+                + ", ".join(missing))
+    return problems
+
+
+def computed_depth(executed_queries: int, categories: int,
+                   pages_opened: int, relations: int) -> int:
+    """Depth supported by evidence, never by a typed depth field.
+
+    Layer 1 needs executed search or an opened page. Deeper layers
+    need widening category evidence, opened pages, and verified
+    relations: 2 categories + 2 pages for depth 2, 3 + 3 + 1
+    relation for depth 3, 4 + 4 + 2 relations for depth 4.
+    """
+    if not executed_queries and not pages_opened:
+        return 0
+    depth = 1
+    if categories >= 2 and pages_opened >= 2:
+        depth = 2
+    if categories >= 3 and pages_opened >= 3 and relations >= 1:
+        depth = 3
+    if categories >= 4 and pages_opened >= 4 and relations >= 2:
+        depth = 4
+    return depth
+
+
+def script_evidence(events: list[dict[str, object]],
+                    queries: list[dict[str, object]],
+                    pages: list[dict[str, object]],
+                    notes: list[dict[str, object]]) -> tuple[list[str], list[str], list[str]]:
+    """Required bundled scripts for this round versus evidenced runs.
+
+    A script run is evidenced by an event kind script naming it
+    (script field or message). The log artifact itself evidences
+    round_log. Missing required scripts make the diagnostic
+    provisional: script-skipping must not be invisible.
+    """
+    required: list[str] = []
+    if queries:
+        required.extend(["query_intake", "round_log"])
+    if any(page.get("status") == "opened" for page in pages):
+        required.append("extract_page")
+    blob = " ".join(
+        str(event.get(field, ""))
+        for event in events for field in ("message", "category", "query")
+    ).lower()
+    if "orbit" in blob or "phonetic" in blob:
+        required.append("phonetic_orbit")
+    if "axis pack" in blob or "axis_pack" in blob or "mode full" in blob:
+        required.append("axis_pack_check")
+    if any(note.get("kind") == "provisional" for note in notes):
+        required.append("provisional_ledger")
+    evidenced: list[str] = []
+    if events:
+        evidenced.append("round_log")
+    for note in notes:
+        if note.get("kind") != "script":
+            continue
+        name = str(note.get("script") or note.get("message") or "").lower()
+        name = name.replace(".py", "").strip().split()[0] if name.strip() else ""
+        if name and name not in evidenced:
+            evidenced.append(name)
+    missing = [name for name in required if name not in evidenced]
+    return required, evidenced, missing
+
+
+def presentation_problems(notes: list[dict[str, object]]) -> tuple[list[str], list[str]]:
+    """Native picker required; plain text only as named fallback."""
+    modes: list[str] = []
+    problems: list[str] = []
+    presentations = [n for n in notes if n.get("kind") == "presentation"]
+    decisions = [n for n in notes if n.get("kind") == "decision"]
+    for index, note in enumerate(presentations, start=1):
+        mode = str(note.get("presentation_mode") or note.get("mode") or "")
+        modes.append(mode)
+        if mode not in PRESENTATION_MODES:
+            problems.append(
+                f"presentation {index} mode {mode!r} is not native_picker "
+                "or plain_fallback")
+        elif mode == "plain_fallback" and not str(
+                note.get("fallback_reason", "")).strip():
+            problems.append(
+                f"presentation {index} plain_fallback without explicit "
+                "fallback_reason (host lacks native picker)")
+    if len(decisions) > len(presentations):
+        problems.append(
+            f"{len(decisions)} decision events but only "
+            f"{len(presentations)} presentation events")
+    return modes, problems
 
 
 def verify_claimed_summary(events: list[dict[str, object]],
@@ -192,6 +352,20 @@ def summarize(events: list[dict[str, object]]) -> dict[str, object]:
     overrides = sum(1 for e in notes if e.get("kind") == "depth_override")
     median = statistics.median(word_counts) if word_counts else 0
     problems = integrity_problems(events)
+    batch = batch_problems(events)
+    exec_problems = execution_problems(queries)
+    executed = len(queries) - len(exec_problems)
+    categories = sorted({str(e.get("category")) for e in events
+                         if str(e.get("category", "")).strip()})
+    relations = sum(1 for e in notes if e.get("kind") == "relation")
+    asserted_depth = max(depths) if depths else 0
+    evidence_depth = computed_depth(executed, len(categories), opened, relations)
+    depth_provisional = asserted_depth > evidence_depth
+    required_scripts, evidenced_scripts, missing_scripts = script_evidence(
+        events, queries, pages, notes)
+    presentation_modes, presentation_issues = presentation_problems(notes)
+    provisional = bool(exec_problems or batch or depth_provisional
+                       or missing_scripts or presentation_issues)
     floors = {
         "stuffed_zero": stuffed == 0,
         "median_words_ceiling": median <= MEDIAN_WORDS_CEILING,
@@ -199,6 +373,11 @@ def summarize(events: list[dict[str, object]]) -> dict[str, object]:
         "pages_opened_or_gap_named": opened > 0 or gaps_named > 0,
         "depth_override_recorded": overrides > 0 or not depths
         or max(depths) <= SOFT_CAP_DEPTH,
+        "execution_evidence": not exec_problems and bool(queries),
+        "computed_depth_evidence": not depth_provisional,
+        "not_batch_written": not batch,
+        "required_scripts_evidence": not missing_scripts,
+        "presentation_contract": not presentation_issues,
     }
     return {
         "all_floors_pass": all(floors.values()) and len(queries) > 0,
@@ -210,6 +389,24 @@ def summarize(events: list[dict[str, object]]) -> dict[str, object]:
         "saturation_stops": sum(1 for e in notes if e.get("kind") == "saturation"),
         "notifications": len(notes),
         "searches": len(queries),
+        "logged_queries": len(queries),
+        "executed_queries": executed,
+        "unexecuted_queries": len(exec_problems),
+        "execution_problems": exec_problems,
+        "asserted_depth": asserted_depth,
+        "computed_depth": evidence_depth,
+        "depth_provisional": depth_provisional,
+        "categories_found": categories,
+        "relations_verified": relations,
+        "batch_written": bool(batch),
+        "batch_problems": batch,
+        "required_scripts": required_scripts,
+        "evidenced_scripts": evidenced_scripts,
+        "missing_scripts": missing_scripts,
+        "provisional_consequence": provisional,
+        "diagnostic_status": "provisional" if provisional else "evidenced",
+        "presentation_modes": presentation_modes,
+        "presentation_problems": presentation_issues,
         "median_words": median,
         "query_word_counts": word_counts,
         "integrity_problems": problems,
@@ -307,6 +504,13 @@ def build_parser() -> argparse.ArgumentParser:
     query.add_argument("--depth", type=int, default=1, help="Recursion layer, default 1; above 4 needs --override.")
     query.add_argument("--override", action="store_true",
                        help="User explicitly approved depth above the soft cap 4.")
+    query.add_argument("--results", type=int, default=None,
+                       help="Result count returned by the executed search; "
+                            "required execution evidence for check.")
+    query.add_argument("--executed-at", default="",
+                       help="When the search executed (ISO 8601); defaults "
+                            "to the event timestamp when --results is given.")
+    query.add_argument("--category", default="", help="Category this query belongs to.")
     query.add_argument("--at", default="", help="Event timestamp override (ISO 8601).")
 
     page = subparsers.add_parser("page", help="Record one page opened, blocked, or snippet-only.")
@@ -330,6 +534,13 @@ def build_parser() -> argparse.ArgumentParser:
                        help="User explicitly approved depth above the soft cap 4.")
     event.add_argument("--retry-after", type=float, default=0.0,
                        help="Retry-After seconds for blocked events.")
+    event.add_argument("--script", default="",
+                       help="Bundled script evidenced by a script event.")
+    event.add_argument("--presentation-mode", choices=PRESENTATION_MODES,
+                       default=None,
+                       help="How a decision was presented to the user.")
+    event.add_argument("--fallback-reason", default="",
+                       help="Why plain_fallback was used; required then.")
     event.add_argument("--at", default="", help="Event timestamp override (ISO 8601).")
 
     tail = subparsers.add_parser("tail", help="Print recent events; --follow prints new ones as appended.")
@@ -357,15 +568,23 @@ def main(argv: list[str] | None = None) -> int:
     path = _log_path(args)
     try:
         if args.command == "query":
+            if args.results is not None and args.results < 0:
+                raise RoundLogError("results count cannot be negative")
+            stamp = _timestamp(args)
             event: dict[str, object] = {
                 "type": "query",
                 "query": args.query,
                 "words": len(args.query.split()),
                 "kind": args.kind,
                 "delegated": bool(args.delegated),
+                "category": args.category,
                 "depth": check_depth(args.depth, args.override),
-                "at": _timestamp(args),
+                "at": stamp,
             }
+            if args.results is not None:
+                event["results"] = args.results
+                event["executed_at"] = (parse_timestamp(args.executed_at).isoformat()
+                                        if args.executed_at else stamp)
             print(json.dumps(append_event(path, event), ensure_ascii=False))
             return 0
         if args.command == "page":
@@ -377,6 +596,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "event":
             event = {"type": "event", "kind": args.kind, "message": args.message,
                      "category": args.category, "retry_after": args.retry_after,
+                     "script": args.script,
+                     "presentation_mode": args.presentation_mode or "",
+                     "fallback_reason": args.fallback_reason,
                      "depth": check_depth(args.depth, args.override),
                      "at": _timestamp(args)}
             print(json.dumps(append_event(path, event), ensure_ascii=False))

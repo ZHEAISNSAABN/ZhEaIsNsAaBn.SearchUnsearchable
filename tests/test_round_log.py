@@ -224,10 +224,19 @@ class EnforcementTests(unittest.TestCase):
         self.assertEqual(self.run_cli("check").returncode, 2)
 
     def test_seq_assigned_and_integrity_passes(self) -> None:
-        self.run_cli("query", "hairline types chart")
-        self.run_cli("page", "https://example.invalid/a")
+        self.run_cli("event", "script", "query_intake gate ran",
+                     "--script", "query_intake",
+                     "--at", "2026-12-23T12:00:00+00:00")
+        self.run_cli("query", "hairline types chart", "--results", "9",
+                     "--category", "shape",
+                     "--at", "2026-12-23T12:01:00+00:00")
+        self.run_cli("event", "script", "extract_page ran",
+                     "--script", "extract_page",
+                     "--at", "2026-12-23T12:02:00+00:00")
+        self.run_cli("page", "https://example.invalid/a",
+                     "--at", "2026-12-23T12:03:00+00:00")
         lines = [json.loads(x) for x in Path(self.path).read_text().splitlines()]
-        self.assertEqual([e["seq"] for e in lines], [1, 2])
+        self.assertEqual([e["seq"] for e in lines], [1, 2, 3, 4])
         summary = json.loads(self.run_cli("summary").stdout)
         self.assertEqual(summary["integrity_problems"], [])
         self.assertTrue(summary["all_floors_pass"])
@@ -249,8 +258,17 @@ class EnforcementTests(unittest.TestCase):
         self.assertIn("hand-typed", completed.stderr)
 
     def test_claimed_summary_mismatch_rejected_match_passes(self) -> None:
-        self.run_cli("query", "hairline types chart")
-        self.run_cli("page", "https://example.invalid/a")
+        self.run_cli("event", "script", "query_intake gate ran",
+                     "--script", "query_intake",
+                     "--at", "2026-12-23T12:00:00+00:00")
+        self.run_cli("query", "hairline types chart", "--results", "9",
+                     "--category", "shape",
+                     "--at", "2026-12-23T12:01:00+00:00")
+        self.run_cli("event", "script", "extract_page ran",
+                     "--script", "extract_page",
+                     "--at", "2026-12-23T12:02:00+00:00")
+        self.run_cli("page", "https://example.invalid/a",
+                     "--at", "2026-12-23T12:03:00+00:00")
         good = Path(self.temp.name) / "good.json"
         good.write_text(json.dumps({"searches": 1, "stuffed_count": 0}))
         self.assertEqual(self.run_cli("check", "--summary", str(good)).returncode, 0)
@@ -273,7 +291,10 @@ class SchemaContractTests(unittest.TestCase):
         self.assertEqual(summary["notifications"], 1)
         self.assertEqual(summary["elapsed_seconds"], 41)
         self.assertEqual(summary["integrity_problems"], [])
-        self.assertTrue(summary["all_floors_pass"])
+        # Historical sample predates execution evidence: now provisional.
+        self.assertEqual(summary["executed_queries"], 0)
+        self.assertFalse(summary["all_floors_pass"])
+        self.assertIn("query_intake", summary["missing_scripts"])
 
     def test_kind_aliases_normalize_to_query_and_page(self) -> None:
         events = [
@@ -315,3 +336,123 @@ class SchemaContractTests(unittest.TestCase):
         summary = round_log.summarize(events)
         self.assertEqual(summary["query_word_counts"], [8])
         self.assertEqual(summary["stuffed_count"], 1)
+
+
+class ExecutionEvidenceTests(unittest.TestCase):
+    """2.3.3: log must evidence execution, not intention."""
+
+    def evidenced_events(self) -> list[dict[str, object]]:
+        return [
+            {"type": "event", "kind": "script", "script": "query_intake",
+             "message": "intake gate ran", "seq": 1, "depth": 1,
+             "at": "2026-12-23T12:00:00+00:00"},
+            {"type": "query", "query": "hairline types chart", "kind": "chart",
+             "results": 9, "executed_at": "2026-12-23T12:01:00+00:00",
+             "category": "shape", "seq": 2, "depth": 1,
+             "at": "2026-12-23T12:01:00+00:00"},
+            {"type": "event", "kind": "script", "script": "extract_page",
+             "message": "extraction ran", "seq": 3, "depth": 1,
+             "at": "2026-12-23T12:02:00+00:00"},
+            {"type": "page", "url": "https://example.invalid/a",
+             "status": "opened", "seq": 4, "depth": 1,
+             "at": "2026-12-23T12:03:00+00:00"},
+        ]
+
+    def test_evidenced_round_passes(self) -> None:
+        summary = round_log.summarize(self.evidenced_events())
+        self.assertEqual(summary["logged_queries"], 1)
+        self.assertEqual(summary["executed_queries"], 1)
+        self.assertEqual(summary["missing_scripts"], [])
+        self.assertEqual(summary["diagnostic_status"], "evidenced")
+        self.assertTrue(summary["all_floors_pass"])
+
+    def test_missing_execution_evidence_fails_floor(self) -> None:
+        events = self.evidenced_events()
+        del events[1]["results"]
+        del events[1]["executed_at"]
+        summary = round_log.summarize(events)
+        self.assertEqual(summary["executed_queries"], 0)
+        self.assertFalse(summary["compliance_floors"]["execution_evidence"])
+        self.assertTrue(summary["provisional_consequence"])
+        self.assertFalse(summary["all_floors_pass"])
+
+    def test_asserted_depth_above_computed_is_provisional(self) -> None:
+        events = self.evidenced_events()
+        events[1]["depth"] = 4
+        summary = round_log.summarize(events)
+        self.assertEqual(summary["asserted_depth"], 4)
+        self.assertEqual(summary["computed_depth"], 1)
+        self.assertTrue(summary["depth_provisional"])
+        self.assertFalse(
+            summary["compliance_floors"]["computed_depth_evidence"])
+
+    def test_computed_depth_from_evidence_layers(self) -> None:
+        self.assertEqual(round_log.computed_depth(0, 0, 0, 0), 0)
+        self.assertEqual(round_log.computed_depth(3, 2, 2, 0), 2)
+        self.assertEqual(round_log.computed_depth(5, 3, 3, 1), 3)
+        self.assertEqual(round_log.computed_depth(8, 4, 4, 2), 4)
+
+    def test_batch_written_queries_and_pages_flagged(self) -> None:
+        events = [
+            {"type": "query", "query": f"name types {i}", "kind": "text",
+             "results": 3, "executed_at": f"2026-12-23T12:00:00.{i}00000+00:00",
+             "seq": i + 1, "depth": 1,
+             "at": f"2026-12-23T12:00:00.{i}00000+00:00"}
+            for i in range(6)
+        ] + [
+            {"type": "page", "url": "https://example.invalid/a",
+             "status": "opened", "seq": 7, "depth": 1,
+             "at": "2026-12-23T12:00:02+00:00"},
+            {"type": "page", "url": "https://example.invalid/b",
+             "status": "opened", "seq": 8, "depth": 1,
+             "at": "2026-12-23T12:00:02.100000+00:00"},
+        ]
+        summary = round_log.summarize(events)
+        self.assertTrue(summary["batch_written"])
+        self.assertEqual(len(summary["batch_problems"]), 2)
+        self.assertFalse(summary["compliance_floors"]["not_batch_written"])
+        self.assertFalse(summary["compliance_floors"]["diagnostic_integrity"])
+
+    def test_missing_required_scripts_provisional(self) -> None:
+        events = self.evidenced_events()
+        events[1]["category"] = "phonetic orbit"
+        summary = round_log.summarize(events)
+        self.assertIn("phonetic_orbit", summary["required_scripts"])
+        self.assertEqual(summary["missing_scripts"], ["phonetic_orbit"])
+        self.assertFalse(
+            summary["compliance_floors"]["required_scripts_evidence"])
+        self.assertEqual(summary["diagnostic_status"], "provisional")
+
+    def test_presentation_contract_modes(self) -> None:
+        events = [*self.evidenced_events(),
+            {"type": "event", "kind": "decision", "message": "depth choice",
+             "seq": 5, "depth": 1, "at": "2026-12-23T12:04:00+00:00"},
+            {"type": "event", "kind": "presentation",
+             "presentation_mode": "plain_fallback", "message": "depth choice",
+             "seq": 6, "depth": 1, "at": "2026-12-23T12:05:00+00:00"}]
+        summary = round_log.summarize(events)
+        self.assertEqual(summary["presentation_modes"], ["plain_fallback"])
+        self.assertFalse(summary["compliance_floors"]["presentation_contract"])
+        events[-1]["fallback_reason"] = "host lacks native picker"
+        summary = round_log.summarize(events)
+        self.assertTrue(summary["compliance_floors"]["presentation_contract"])
+        events[-1]["presentation_mode"] = "native_picker"
+        summary = round_log.summarize(events)
+        self.assertTrue(summary["all_floors_pass"])
+
+    def test_batched_failing_fixture_check_exit_2(self) -> None:
+        fixture = REPO_ROOT / "examples" / "round-log-batched-failing.jsonl"
+        self.assertEqual(len(fixture.read_text().splitlines()), 23)
+        summary = round_log.summarize(round_log.read_events(fixture))
+        self.assertEqual(summary["logged_queries"], 18)
+        self.assertEqual(summary["executed_queries"], 0)
+        self.assertEqual(summary["asserted_depth"], 4)
+        self.assertLess(summary["computed_depth"], 4)
+        self.assertTrue(summary["depth_provisional"])
+        self.assertTrue(summary["batch_written"])
+        self.assertIn("phonetic_orbit", summary["missing_scripts"])
+        self.assertFalse(summary["all_floors_pass"])
+        completed = subprocess.run(
+            [sys.executable, str(SCRIPT), "--file", str(fixture), "check"],
+            capture_output=True, text=True, check=False)
+        self.assertEqual(completed.returncode, 2)
