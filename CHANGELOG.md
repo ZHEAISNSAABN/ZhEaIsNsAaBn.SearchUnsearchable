@@ -4,7 +4,9 @@ SearchUnsearchable, a taxonomy-first search skill for AI agents.
 Versions before public release; dates are when each version was adopted
 in real research rounds.
 
-## Unreleased (2.3.0-dev)
+## 2.3.0 (2026-12-23)
+
+- Store release: plugin manifest, marketplace install, allowed-tools string frontmatter.
 
 - Backlog 6 extraction ladder: structured-data JSON-LD/microdata
   rung with visible-text-wins conflict rule, archive fallback

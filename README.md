@@ -9,7 +9,7 @@ pages, verifies relations, and ends with a coverage gate and a counted
 diagnostic. If your agent has ever designed from one case while a whole
 classification chart existed, this skill is the fix.
 
-> Status: public, version 2.3.0-dev on Dev. MIT licensed.
+> Status: public, version 2.3.0. MIT licensed.
 
 ## The failure it was born from
 
@@ -123,6 +123,22 @@ python3 skills/search-unsearchable/scripts/round_log.py summary
 
 ## Install
 
+### Install via marketplace
+
+Add the ZhEaIsNsAaBn skills marketplace, then install the
+`search-unsearchable` plugin:
+
+```text
+/plugin marketplace add ZHEAISNSAABN/ZhEaIsNsAaBn.Skills
+/plugin install search-unsearchable@zheaisnsaabn
+```
+
+Then `pip install -r requirements.txt` from the installed plugin
+for the Trafilatura extraction path; without it the bundled
+standard-library fallback runs and says so.
+
+### Manual install
+
 The core protocol is tool-neutral:
 [`skills/search-unsearchable/SKILL.md`](skills/search-unsearchable/SKILL.md).
 It needs only web search and page reading; image or chart search helps
@@ -232,7 +248,7 @@ Details:
 
 ## Version
 
-2.3.0-dev, 2026-12-23. History in [CHANGELOG.md](CHANGELOG.md).
+2.3.0, 2026-12-23. History in [CHANGELOG.md](CHANGELOG.md).
 
 ## Licence
 
