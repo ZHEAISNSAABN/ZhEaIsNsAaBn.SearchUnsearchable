@@ -4,7 +4,16 @@ SearchUnsearchable, a taxonomy-first search skill for AI agents.
 Versions before public release; dates are when each version was adopted
 in real research rounds.
 
-## 2.3.3 (unreleased)
+## 2.3.4 (unreleased)
+
+- Attestation slice: round log skill version attestation event
+  (loaded versus expected, stale or missing provisional), intake
+  gate evidence required per query, core sections-read event with
+  unread core provisional, summary fields and floors for all
+  three, failing old-partial fixture
+  examples/round-log-old-partial-failing.jsonl.
+
+## 2.3.3 (2026-12-23)
 
 - Execution-evidence slice: query events require results count and
   executed_at or the execution_evidence floor fails (logged versus

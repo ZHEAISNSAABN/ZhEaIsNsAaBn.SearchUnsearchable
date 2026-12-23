@@ -1,0 +1,9 @@
+{"type": "event", "kind": "attestation", "skill_version": "2.3.0", "expected_version": "2.3.4", "message": "loaded 2.3.0 read about 15000 of 28221 bytes", "seq": 1, "depth": 1, "at": "2026-12-23T18:00:00+00:00"}
+{"type": "event", "kind": "sections_read", "sections": ["trigger_modes", "phase_0"], "message": "partial read", "seq": 2, "depth": 1, "at": "2026-12-23T18:01:00+00:00"}
+{"type": "event", "kind": "script", "script": "round_log", "message": "round_log ran", "seq": 3, "depth": 1, "at": "2026-12-23T18:02:00+00:00"}
+{"type": "event", "kind": "script", "script": "phonetic_orbit", "message": "orbit ran", "seq": 4, "depth": 1, "at": "2026-12-23T18:03:00+00:00"}
+{"type": "query", "query": "best bakery name ideas cozy mystery brand naming options list", "kind": "text", "results": 8, "executed_at": "2026-12-23T18:04:00+00:00", "category": "naming", "seq": 5, "depth": 1, "at": "2026-12-23T18:04:00+00:00"}
+{"type": "query", "query": "unique cafe names small town bakery brand identity research", "kind": "text", "results": 8, "executed_at": "2026-12-23T18:05:00+00:00", "category": "naming", "seq": 6, "depth": 1, "at": "2026-12-23T18:05:00+00:00"}
+{"type": "query", "query": "bakery naming trends competitor names market research examples", "kind": "text", "results": 8, "executed_at": "2026-12-23T18:06:00+00:00", "category": "naming", "seq": 7, "depth": 1, "at": "2026-12-23T18:06:00+00:00"}
+{"type": "query", "query": "cozy mystery bakery name availability domain trademark check", "kind": "text", "results": 8, "executed_at": "2026-12-23T18:07:00+00:00", "category": "naming", "seq": 8, "depth": 1, "at": "2026-12-23T18:07:00+00:00"}
+{"type": "page", "url": "https://example.invalid/a", "status": "opened", "seq": 9, "depth": 1, "at": "2026-12-23T18:09:00+00:00"}

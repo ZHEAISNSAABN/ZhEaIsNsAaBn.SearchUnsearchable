@@ -70,13 +70,17 @@ class BundleComplianceFloorsTest(unittest.TestCase):
                     [sys.executable, str(script), "--file", log, *args],
                     capture_output=True, text=True, check=False)
 
+            run("event", "attestation", "loaded", "--skill-version", "2.3.4",
+                "--expected-version", "2.3.4", "--at", "2026-12-23T11:58:00+00:00")
+            run("event", "sections_read", "core", "--sections", "trigger_modes,presentation_contract,phase_0,phase_1,phase_2,phase_3,phase_4,provisional_ledger,merged_intake_extraction",
+                "--at", "2026-12-23T11:59:00+00:00")
             self.assertEqual(run(
                 "event", "script", "query_intake gate ran",
                 "--script", "query_intake",
                 "--at", "2026-12-23T12:00:00+00:00").returncode, 0)
             self.assertEqual(run(
                 "query", "hairline types chart", "--results", "9",
-                "--category", "shape",
+                "--category", "shape", "--intake-gate", "passed",
                 "--at", "2026-12-23T12:01:00+00:00").returncode, 0)
             self.assertEqual(run(
                 "event", "script", "extract_page ran",
