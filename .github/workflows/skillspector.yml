@@ -6,6 +6,7 @@ name: SkillSpector
 
 "on":
   push:
+    branches: [Dev, UAT, Prod]
     paths:
       - 'skills/**'
       - '.github/workflows/skillspector.yml'

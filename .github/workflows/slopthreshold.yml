@@ -8,6 +8,7 @@ name: SlopThreshold
 
 "on":
   push:
+    branches: [Dev, UAT, Prod]
     paths:
       - 'scripts/**'
       - 'tests/**'

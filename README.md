@@ -9,8 +9,7 @@ pages, verifies relations, and ends with a coverage gate and a counted
 diagnostic. If your agent has ever designed from one case while a whole
 classification chart existed, this skill is the fix.
 
-> Status: private pre-release, version 2.2. MIT licensed;
-> public release after maintainer review.
+> Status: public, version 2.3.0-dev on Dev. MIT licensed.
 
 ## The failure it was born from
 
@@ -67,6 +66,61 @@ defaults, tests, or gates must be zero or explicitly reclassified.
 A provisional number that quietly becomes a locked spec blocks the
 lock.
 
+Phase 0 starts from an axis pack when one fits, so the axis list does
+not depend on memory: tool adoption (licence, hosting, weight,
+automation and API, pricing), hardware and precision,
+jurisdiction/language/platform, and appearance, each with relations
+to verify and a cross-axis interaction prompt. See
+[`references/axis-packs.md`](skills/search-unsearchable/references/axis-packs.md).
+
+## Depth and backbone reporting
+
+Depth recursion layers, default 2 for knowledge research, soft
+cap 4: above it one plain warning, then the user go-ahead runs
+the requested depth, for example 8, in a single round with a
+recorded `depth_override` event. Saturation stop and per-layer
+caps at every depth, sequential page opens. Trigger modes skip,
+light, and full with compliance floors; identity stamp and
+distribution rules in
+[`references/distribution.md`](skills/search-unsearchable/references/distribution.md),
+injection fencing and write containment in
+[`references/security.md`](skills/search-unsearchable/references/security.md),
+protocol lock in
+[`references/protocol-lock.md`](skills/search-unsearchable/references/protocol-lock.md).
+Intake calibration: `scripts/calibrate.py` (repository harness) sweeps the confidence
+floor over the labelled golden set in `examples/golden-intake.json`
+and reports false passes and false fails per threshold. Events are reported as they happen and logged;
+`round_log.py tail --follow` watches a round live. See
+[`references/depth.md`](skills/search-unsearchable/references/depth.md).
+
+## Provisional ledger, spend gate, round log
+
+Status in prose gets lost, so three bundled scripts carry the
+bookkeeping, standard library only:
+
+- `scripts/provisional_ledger.py` records every provisional claim the
+  moment it is marked provisional: claim, value, source URL, owner,
+  clear condition, due date. Its `due` list is the re-open queue,
+  and its `check` command is the spend gate: before a purchase, seat,
+  or subscription decision it exits nonzero with a warning when
+  provisional entries match the decision's topic terms.
+- `scripts/round_log.py` captures each query and page event with a
+  timestamp as the round runs, so the counted diagnostic is computed
+  from the record (searches, median query words, stuffed count,
+  pages opened, elapsed time), never reconstructed from memory.
+
+```bash
+python3 skills/search-unsearchable/scripts/provisional_ledger.py add \
+  --claim "Seat price is 40 per month" --value "40" \
+  --source-url https://example.invalid/pricing --owner research \
+  --clear-condition "Re-open the pricing page" --due-date 2026-12-29
+python3 skills/search-unsearchable/scripts/provisional_ledger.py due
+python3 skills/search-unsearchable/scripts/provisional_ledger.py check seat pricing
+python3 skills/search-unsearchable/scripts/round_log.py query "hairline types chart" --kind chart
+python3 skills/search-unsearchable/scripts/round_log.py page https://example.invalid/chart
+python3 skills/search-unsearchable/scripts/round_log.py summary
+```
+
 ## Install
 
 The core protocol is tool-neutral:
@@ -78,6 +132,26 @@ for visual topics. Platform notes, each under a minute:
 - [Claude Code](adapters/claude-code.md)
 - [Any other agent](adapters/generic-agent.md)
 
+### Install from the distributable bundle
+
+Consumers embedding the skill (for example BrandingMaker) should
+not depend on a live clone. Build or take the versioned bundle:
+
+```bash
+python3 scripts/package_bundle.py --out dist
+python3 scripts/package_bundle.py --verify dist/search-unsearchable-<version>.zip
+```
+
+The zip holds the skill folder, `requirements.txt`, `LICENSE`,
+`NOTICE`, and `IDENTITY.json` (origin, version, content hash). The
+bundled `SKILL.md` frontmatter carries the same hash; verify before
+installing, unzip into your skills directory, then
+`pip install -r requirements.txt` inside it. Preflight for
+embedding consumers: fetch the bundle once, verify the hash, pin
+the version in your own manifest, and treat a missing or mismatched
+stamp as provisional, never silently substitute a web search for
+the skill. Evidence: [clean-install run](docs/clean-install-evidence-2026-12-23.md).
+
 Then ask your agent to research something you will build from, and
 check the output shape: Phase 0 map first, category list before single
 cases, coverage gate and diagnostic at the end. The
@@ -85,6 +159,15 @@ cases, coverage gate and diagnostic at the end. The
 shape on the hairline case.
 
 ## The counted diagnostic
+
+**Diagnostic-or-provisional rule:** a round that cannot produce the
+counted diagnostic artifact (`round_log.py summary`, floors checked
+with `round_log.py check`, exit 2 on failure) is provisional as a
+whole, however good its prose sounds. The bundle ships the checker;
+embedding consumers run it from the unzipped bundle and attach the
+summary, or label every claim from the round provisional. Five
+consumer runs once claimed this skill while never executing it;
+this rule is the mechanical answer.
 
 Every round ends with the same counted fields, so rounds and versions
 stay comparable: searches root versus delegated, median query length,
@@ -103,15 +186,19 @@ field list: [`references/diagnostic.md`](skills/search-unsearchable/references/d
 ```text
 skills/search-unsearchable/
   SKILL.md                  core protocol, tool-neutral
+  references/axis-packs.md  Phase 0 axis packs and interaction prompt
   references/diagnostic.md  counted diagnostic and spec-lock rule
   references/extraction.md  page extraction and gap policy
   references/intake.md      merged anti-stuffed-query intake pipeline
   scripts/extract_page.py   page extractor, Trafilatura main path
   scripts/query_intake.py   stuffed-query detector, splitter, validator
   scripts/phonetic_orbit.py phonetic orbit expansion for existence search
+  scripts/provisional_ledger.py provisional claims, re-open queue, spend gate
+  scripts/round_log.py     timestamped query/page capture, diagnostic summary
 adapters/                   per-platform install and tool mapping
 examples/                   worked examples
 scripts/diagnostic.py       query-list counter, standard library only
+scripts/package_bundle.py   versioned distributable bundle builder
 tests/                      unit tests for the script
 ```
 
@@ -145,7 +232,7 @@ Details:
 
 ## Version
 
-2.2, 2026-12-21. History in [CHANGELOG.md](CHANGELOG.md).
+2.3.0-dev, 2026-12-23. History in [CHANGELOG.md](CHANGELOG.md).
 
 ## Licence
 
