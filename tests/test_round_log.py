@@ -257,3 +257,61 @@ class EnforcementTests(unittest.TestCase):
         bad = Path(self.temp.name) / "bad.json"
         bad.write_text(json.dumps({"searches": 99}))
         self.assertEqual(self.run_cli("check", "--summary", str(bad)).returncode, 2)
+
+
+class SchemaContractTests(unittest.TestCase):
+    """Canonical schema fixture counts and alias normalization."""
+
+    def test_sample_fixture_counts(self) -> None:
+        fixture = REPO_ROOT / "examples" / "round-log-sample.jsonl"
+        summary = round_log.summarize(round_log.read_events(fixture))
+        self.assertEqual(summary["searches"], 3)
+        self.assertEqual(summary["query_word_counts"], [6, 5, 6])
+        self.assertEqual(summary["median_words"], 6)
+        self.assertEqual(summary["stuffed_count"], 0)
+        self.assertEqual(summary["pages_opened"], 1)
+        self.assertEqual(summary["notifications"], 1)
+        self.assertEqual(summary["elapsed_seconds"], 41)
+        self.assertEqual(summary["integrity_problems"], [])
+        self.assertTrue(summary["all_floors_pass"])
+
+    def test_kind_aliases_normalize_to_query_and_page(self) -> None:
+        events = [
+            {"kind": "text", "query": "hairline types chart", "seq": 1,
+             "at": "2026-12-23T12:00:00+00:00", "depth": 1},
+            {"kind": "search", "query": "skin tone types", "seq": 2,
+             "at": "2026-12-23T12:01:00+00:00", "depth": 1},
+            {"kind": "page", "url": "https://example.invalid/a",
+             "status": "blocked", "seq": 3,
+             "at": "2026-12-23T12:02:00+00:00", "depth": 1},
+            {"kind": "open", "url": "https://example.invalid/b", "seq": 4,
+             "at": "2026-12-23T12:03:00+00:00", "depth": 1},
+        ]
+        summary = round_log.summarize(events)
+        self.assertEqual(summary["searches"], 2)
+        self.assertEqual(summary["query_word_counts"], [3, 3])
+        self.assertEqual(summary["pages_opened"], 1)
+        self.assertEqual(summary["pages_blocked"], 1)
+
+    def test_type_aliases_and_words_field(self) -> None:
+        events = [
+            {"type": "search", "words": 4, "seq": 1,
+             "at": "2026-12-23T12:00:00+00:00", "depth": 1},
+            {"type": "open", "url": "https://example.invalid/a", "seq": 2,
+             "at": "2026-12-23T12:01:00+00:00", "depth": 1},
+            {"kind": "gap", "message": "blocked page named", "seq": 3,
+             "at": "2026-12-23T12:02:00+00:00", "depth": 1},
+        ]
+        summary = round_log.summarize(events)
+        self.assertEqual(summary["searches"], 1)
+        self.assertEqual(summary["query_word_counts"], [4])
+        self.assertEqual(summary["pages_opened"], 1)
+        self.assertEqual(summary["notifications"], 1)
+
+    def test_words_recomputed_from_query_text(self) -> None:
+        events = [{"type": "query", "query": "one two three four five six seven eight",
+                   "words": 2, "kind": "text", "seq": 1,
+                   "at": "2026-12-23T12:00:00+00:00", "depth": 1}]
+        summary = round_log.summarize(events)
+        self.assertEqual(summary["query_word_counts"], [8])
+        self.assertEqual(summary["stuffed_count"], 1)
