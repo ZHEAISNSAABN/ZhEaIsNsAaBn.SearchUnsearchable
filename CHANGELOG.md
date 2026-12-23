@@ -4,6 +4,15 @@ SearchUnsearchable, a taxonomy-first search skill for AI agents.
 Versions before public release; dates are when each version was adopted
 in real research rounds.
 
+## 2.3.1 (unreleased)
+
+- Enforcement slice: round log per-query word counts, median
+  ceiling 6 floor, sequenced timestamp-ordered diagnostic
+  integrity with claimed-summary recomputation
+  (`check --summary` rejects hand-typed summaries), axis pack
+  depth floor 4 with `axis_pack_check.py`, intake `--gate`
+  pre-search exit 2 on stuffed queries.
+
 ## 2.3.0 (2026-12-23)
 
 - Store release: plugin manifest, marketplace install, allowed-tools string frontmatter.
