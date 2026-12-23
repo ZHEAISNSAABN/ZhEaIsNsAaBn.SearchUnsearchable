@@ -4,7 +4,7 @@ import unittest
 from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "skills" / "search-unsearchable" / "scripts"))
-from query_intake import intake, validate
+from query_intake import intake, main, validate
 
 STUFFED = "female hairline shape aesthetics age 40 trichology natural hairline design women"
 
@@ -89,3 +89,9 @@ class ValidateTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GateTest(unittest.TestCase):
+    def test_gate_exit_2_stuffed_0_short(self) -> None:
+        self.assertEqual(main([STUFFED, "--gate"]), 2)
+        self.assertEqual(main(["hairline types chart", "--gate"]), 0)

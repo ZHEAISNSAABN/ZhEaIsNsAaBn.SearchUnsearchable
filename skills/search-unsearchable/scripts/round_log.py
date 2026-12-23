@@ -27,6 +27,7 @@ PAGE_STATUSES = ("opened", "blocked", "snippet")
 EVENT_KINDS = ("phase", "gap", "provisional", "blocked", "saturation",
                "depth_offer", "depth_override", "note")
 SOFT_CAP_DEPTH = 4
+MEDIAN_WORDS_CEILING = 6
 
 
 class RoundLogError(Exception):
@@ -52,6 +53,8 @@ def append_event(path: Path, event: dict[str, object]) -> dict[str, object]:
     """
     if path.suffix != ".jsonl":
         raise RoundLogError(f"round log path must end .jsonl, got {path}")
+    if "seq" not in event:
+        event = {**event, "seq": len(read_events(path)) + 1}
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
         with path.open("a", encoding="utf-8") as handle:
@@ -83,6 +86,40 @@ def read_events(path: Path) -> list[dict[str, object]]:
     return events
 
 
+def integrity_problems(events: list[dict[str, object]]) -> list[str]:
+    """Sequence and timestamp order; hand-typed logs fail here."""
+    problems: list[str] = []
+    previous_seq = 0
+    previous_at: datetime | None = None
+    for index, event in enumerate(events, start=1):
+        seq = event.get("seq")
+        if not isinstance(seq, int):
+            problems.append(f"event {index} missing integer seq")
+        elif seq <= previous_seq:
+            problems.append(f"event {index} seq {seq} not after {previous_seq}")
+        else:
+            previous_seq = seq
+        if not event.get("at"):
+            problems.append(f"event {index} missing timestamp")
+            continue
+        stamp = parse_timestamp(str(event["at"]))
+        if previous_at is not None and stamp < previous_at:
+            problems.append(f"event {index} timestamp out of order")
+        previous_at = stamp
+    return problems
+
+
+def verify_claimed_summary(events: list[dict[str, object]],
+                           claimed: dict[str, object]) -> list[str]:
+    """Recompute from events; a claimed summary must agree field by field."""
+    actual = summarize(events)
+    problems = [f"claimed {key}={claimed[key]!r} recomputed {actual[key]!r}"
+                for key in claimed if key in actual and claimed[key] != actual[key]]
+    if not events and claimed.get("searches"):
+        problems.append("claimed summary has searches but no events: hand-typed")
+    return problems
+
+
 def summarize(events: list[dict[str, object]]) -> dict[str, object]:
     """Compute the counted diagnostic fields from recorded events."""
     queries = [e for e in events if e.get("type") == "query"]
@@ -100,8 +137,12 @@ def summarize(events: list[dict[str, object]]) -> dict[str, object]:
     gaps_named = sum(1 for e in pages if e.get("status") in ("blocked", "snippet")) + sum(
         1 for e in notes if e.get("kind") in ("gap", "blocked"))
     overrides = sum(1 for e in notes if e.get("kind") == "depth_override")
+    median = statistics.median(word_counts) if word_counts else 0
+    problems = integrity_problems(events)
     floors = {
         "stuffed_zero": stuffed == 0,
+        "median_words_ceiling": median <= MEDIAN_WORDS_CEILING,
+        "diagnostic_integrity": not problems and bool(events),
         "pages_opened_or_gap_named": opened > 0 or gaps_named > 0,
         "depth_override_recorded": overrides > 0 or not depths
         or max(depths) <= SOFT_CAP_DEPTH,
@@ -116,7 +157,9 @@ def summarize(events: list[dict[str, object]]) -> dict[str, object]:
         "saturation_stops": sum(1 for e in notes if e.get("kind") == "saturation"),
         "notifications": len(notes),
         "searches": len(queries),
-        "median_words": statistics.median(word_counts) if word_counts else 0,
+        "median_words": median,
+        "query_word_counts": word_counts,
+        "integrity_problems": problems,
         "stuffed_count": stuffed,
         "image_chart_searches": sum(1 for e in queries if e.get("kind") in ("image", "chart")),
         "delegated_searches": sum(1 for e in queries if e.get("delegated")),
@@ -249,6 +292,8 @@ def build_parser() -> argparse.ArgumentParser:
     check = subparsers.add_parser(
         "check", help="Exit 2 unless every compliance floor passes.")
     _add_file_argument(check)
+    check.add_argument("--summary", default="",
+                       help="Claimed summary JSON file to verify against events.")
 
     return parser
 
@@ -286,8 +331,18 @@ def main(argv: list[str] | None = None) -> int:
             tail_events(path, lines=args.lines, follow=args.follow,
                         interval=args.interval, timeout=args.timeout)
             return 0
-        result = summarize(read_events(path))
+        events = read_events(path)
+        result = summarize(events)
         print(json.dumps(result, indent=2))
+        if args.command == "check" and args.summary:
+            claimed = json.loads(Path(args.summary).read_text(encoding="utf-8"))
+            if not isinstance(claimed, dict):
+                raise RoundLogError("claimed summary must be a JSON object")
+            problems = verify_claimed_summary(events, claimed)
+            if problems:
+                print("SUMMARY INTEGRITY FAILED: " + "; ".join(problems),
+                      file=sys.stderr)
+                return 2
         if args.command == "check" and not result["all_floors_pass"]:
             print("COMPLIANCE FLOORS FAILED: round is provisional until "
                   "floors pass or gaps are named", file=sys.stderr)

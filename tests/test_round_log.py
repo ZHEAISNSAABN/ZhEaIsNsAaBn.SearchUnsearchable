@@ -199,3 +199,61 @@ class DepthAndEventTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EnforcementTests(unittest.TestCase):
+    """Median ceiling, word counts, integrity, claimed summary."""
+
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.path = str(Path(self.temp.name) / "round.jsonl")
+
+    def tearDown(self) -> None:
+        self.temp.cleanup()
+
+    def run_cli(self, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run([sys.executable, str(SCRIPT), "--file", self.path, *args],
+                              capture_output=True, text=True, check=False)
+
+    def test_word_counts_and_median_ceiling_floor(self) -> None:
+        self.run_cli("query", "one two three four five six seven")
+        self.run_cli("page", "https://example.invalid/a")
+        summary = json.loads(self.run_cli("summary").stdout)
+        self.assertEqual(summary["query_word_counts"], [7])
+        self.assertFalse(summary["compliance_floors"]["median_words_ceiling"])
+        self.assertEqual(self.run_cli("check").returncode, 2)
+
+    def test_seq_assigned_and_integrity_passes(self) -> None:
+        self.run_cli("query", "hairline types chart")
+        self.run_cli("page", "https://example.invalid/a")
+        lines = [json.loads(x) for x in Path(self.path).read_text().splitlines()]
+        self.assertEqual([e["seq"] for e in lines], [1, 2])
+        summary = json.loads(self.run_cli("summary").stdout)
+        self.assertEqual(summary["integrity_problems"], [])
+        self.assertTrue(summary["all_floors_pass"])
+        self.assertEqual(self.run_cli("check").returncode, 0)
+
+    def test_out_of_order_timestamp_rejected(self) -> None:
+        self.run_cli("query", "hairline types", "--at", "2026-12-23T12:02:00+00:00")
+        self.run_cli("page", "https://example.invalid/a",
+                     "--at", "2026-12-23T12:01:00+00:00")
+        summary = json.loads(self.run_cli("summary").stdout)
+        self.assertFalse(summary["compliance_floors"]["diagnostic_integrity"])
+        self.assertEqual(self.run_cli("check").returncode, 2)
+
+    def test_hand_typed_summary_without_events_rejected(self) -> None:
+        claimed = Path(self.temp.name) / "claimed.json"
+        claimed.write_text(json.dumps({"searches": 14, "stuffed_count": 0}))
+        completed = self.run_cli("check", "--summary", str(claimed))
+        self.assertEqual(completed.returncode, 2)
+        self.assertIn("hand-typed", completed.stderr)
+
+    def test_claimed_summary_mismatch_rejected_match_passes(self) -> None:
+        self.run_cli("query", "hairline types chart")
+        self.run_cli("page", "https://example.invalid/a")
+        good = Path(self.temp.name) / "good.json"
+        good.write_text(json.dumps({"searches": 1, "stuffed_count": 0}))
+        self.assertEqual(self.run_cli("check", "--summary", str(good)).returncode, 0)
+        bad = Path(self.temp.name) / "bad.json"
+        bad.write_text(json.dumps({"searches": 99}))
+        self.assertEqual(self.run_cli("check", "--summary", str(bad)).returncode, 2)
