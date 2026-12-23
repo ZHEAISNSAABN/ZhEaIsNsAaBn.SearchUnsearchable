@@ -8,8 +8,10 @@ whether an orbit occupant matters is the consumer's decision.
 Stdlib only, no dormant phonetic dependency.
 """
 import re
+from collections.abc import Callable
+from typing import Any
 
-RULES = [
+RULES: list[tuple[str, Callable[[Any], Any]]] = [
     ("double-to-single", lambda s: [re.sub(r"(.)\1", r"\1", s)] if re.search(r"(.)\1", s) else []),
     ("initial-vowel-ae", lambda s: ["ae" + s[1:]] if s[:1] == "e" else []),
     ("initial-vowel-a", lambda s: ["a" + s[1:]] if s[:1] == "e" else []),
@@ -40,11 +42,11 @@ RULES = [
 _SOUNDEX = str.maketrans("bfpvcgjkqsxzdtlmnr", "111122222222334556")
 
 
-def normalize(name):
+def normalize(name: Any) -> Any:
     return re.sub(r"[^a-z]", "", name.lower())
 
 
-def soundex(name):
+def soundex(name: Any) -> Any:
     s = normalize(name)
     if not s:
         return ""
@@ -54,7 +56,7 @@ def soundex(name):
     return (s[0].upper() + digits + "000")[:4]
 
 
-def orbit(name, limit=25):
+def orbit(name: Any, limit: Any=25) -> Any:
     """Return [{variant, rules, soundex}] plausible respellings, exact excluded.
 
     Depth-2 expansion so combined changes are reachable
@@ -63,9 +65,9 @@ def orbit(name, limit=25):
     base = normalize(name)
     seen = {base}
     out = []
-    frontier = [(base, ())]
+    frontier: list[tuple[Any, tuple[str, ...]]] = [(base, ())]
     for _depth in range(2):
-        nxt = []
+        nxt: list[tuple[Any, tuple[str, ...]]] = []
         for current, applied in frontier:
             for rule, fn in RULES:
                 if rule in applied:

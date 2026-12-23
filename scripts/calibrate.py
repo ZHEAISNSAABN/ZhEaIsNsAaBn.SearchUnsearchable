@@ -25,7 +25,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 INTAKE_SCRIPT = (Path(__file__).resolve().parents[1] / "skills"
                  / "search-unsearchable" / "scripts" / "query_intake.py")
@@ -44,7 +44,7 @@ def run_intake(query: str, axes: list[str],
                                check=False)
     if completed.returncode != 0:
         raise RuntimeError(f"query_intake failed: {completed.stderr}")
-    return json.loads(completed.stdout)
+    return cast("dict[str, Any]", json.loads(completed.stdout))
 
 
 def load_cases(path: Path) -> list[dict[str, Any]]:

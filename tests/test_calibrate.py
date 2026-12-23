@@ -16,21 +16,21 @@ spec.loader.exec_module(calibrate)
 
 
 class CalibrateTests(unittest.TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         self.cases = calibrate.load_cases(GOLDEN)
 
-    def test_golden_set_labelled(self):
+    def test_golden_set_labelled(self) -> None:
         self.assertGreaterEqual(len(self.cases), 15)
         self.assertTrue(any(c["stuffed"] for c in self.cases))
         self.assertTrue(any(not c["stuffed"] for c in self.cases))
 
-    def test_stuffed_detection_matches_labels(self):
+    def test_stuffed_detection_matches_labels(self) -> None:
         rows = calibrate.evaluate(self.cases)
         misses = [r["query"] for r in rows
                   if r["predicted_stuffed"] != r["label_stuffed"]]
         self.assertEqual(misses, [])
 
-    def test_sweep_reports_false_pass_and_fail(self):
+    def test_sweep_reports_false_pass_and_fail(self) -> None:
         rows = calibrate.evaluate(self.cases)
         table = calibrate.sweep(rows, [0.0, 0.6, 1.0])
         self.assertEqual([t["threshold"] for t in table], [0.0, 0.6, 1.0])
@@ -38,7 +38,7 @@ class CalibrateTests(unittest.TestCase):
         self.assertEqual(at_default["false_pass"], 0)
         self.assertIn("false_fail", at_default)
 
-    def test_report_and_cli(self):
+    def test_report_and_cli(self) -> None:
         result = calibrate.report(self.cases)
         self.assertEqual(result["cases"], len(self.cases))
         self.assertEqual(result["default_floor"], 0.6)

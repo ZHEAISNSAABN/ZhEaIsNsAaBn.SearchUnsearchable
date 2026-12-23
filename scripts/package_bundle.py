@@ -98,7 +98,7 @@ def verify(bundle: Path) -> dict[str, object]:
     if actual != stamp["content_hash"]:
         raise ValueError(f"hash mismatch: stamp {stamp['content_hash']} "
                          f"actual {actual}")
-    return stamp
+    return dict(stamp)
 
 
 def main() -> int:

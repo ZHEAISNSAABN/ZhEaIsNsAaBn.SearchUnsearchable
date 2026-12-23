@@ -31,6 +31,7 @@ import socket
 import sys
 import urllib.parse
 import urllib.robotparser
+from typing import Any
 
 USER_AGENT = (
     "SearchUnsearchable/2.2 "
@@ -60,12 +61,12 @@ JS_GAP = (
 class Node:
     """Minimal DOM node: tag, attributes, children, text chunks."""
 
-    def __init__(self, tag, attrs, parent=None):
+    def __init__(self, tag: Any, attrs: Any, parent: Any=None) -> None:
         self.tag = tag
         self.attrs = dict(attrs)
         self.parent = parent
-        self.children = []
-        self.text = []
+        self.children: list[Any] = []
+        self.text: list[Any] = []
 
 
 class TreeParser(html.parser.HTMLParser):
@@ -73,45 +74,45 @@ class TreeParser(html.parser.HTMLParser):
 
     VOID = frozenset({"img", "br", "hr", "meta", "link", "input", "source", "wbr", "col"})
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.root = Node("document", {})
         self.stack = [self.root]
 
-    def handle_starttag(self, tag, attrs):
+    def handle_starttag(self, tag: Any, attrs: Any) -> Any:
         node = Node(tag, attrs, self.stack[-1])
         self.stack[-1].children.append(node)
         if tag not in self.VOID:
             self.stack.append(node)
 
-    def handle_startendtag(self, tag, attrs):
+    def handle_startendtag(self, tag: Any, attrs: Any) -> Any:
         self.stack[-1].children.append(Node(tag, attrs, self.stack[-1]))
 
-    def handle_endtag(self, tag):
+    def handle_endtag(self, tag: Any) -> Any:
         for i in range(len(self.stack) - 1, 0, -1):
             if self.stack[i].tag == tag:
                 del self.stack[i:]
                 return
 
-    def handle_data(self, data):
+    def handle_data(self, data: Any) -> Any:
         if data.strip():
             self.stack[-1].text.append(data.strip())
 
 
-def parse_html(markup):
+def parse_html(markup: Any) -> Any:
     parser = TreeParser()
     parser.feed(markup)
     parser.close()
     return parser.root
 
 
-def walk(node):
+def walk(node: Any) -> Any:
     yield node
     for child in node.children:
         yield from walk(child)
 
 
-def node_text(node):
+def node_text(node: Any) -> Any:
     parts = list(node.text)
     for child in node.children:
         if child.tag not in SKIP_TAGS:
@@ -119,14 +120,14 @@ def node_text(node):
     return " ".join(p for p in parts if p).strip()
 
 
-def first(root, tag):
+def first(root: Any, tag: Any) -> Any:
     for node in walk(root):
         if node.tag == tag:
             return node
     return None
 
 
-def meta_content(root, names):
+def meta_content(root: Any, names: Any) -> Any:
     for node in walk(root):
         if node.tag == "meta":
             key = (node.attrs.get("name") or node.attrs.get("property") or "").lower()
@@ -135,11 +136,11 @@ def meta_content(root, names):
     return None
 
 
-def json_ld_value(root, keys):
+def json_ld_value(root: Any, keys: Any) -> Any:
     """First string value for keys in JSON-LD script blocks, or None."""
     import json as _json
 
-    def search(obj):
+    def search(obj: Any) -> Any:
         if isinstance(obj, dict):
             for key in keys:
                 value = obj.get(key)
@@ -169,7 +170,7 @@ def json_ld_value(root, keys):
     return None
 
 
-def page_metadata(root):
+def page_metadata(root: Any) -> Any:
     title_node = first(root, "title")
     html_node = first(root, "html")
     licence = None
@@ -193,7 +194,7 @@ def page_metadata(root):
     }
 
 
-def main_scope(root):
+def main_scope(root: Any) -> Any:
     for tag in ("main", "article"):
         node = first(root, tag)
         if node is not None and len(node_text(node).split()) >= 20:
@@ -202,7 +203,7 @@ def main_scope(root):
     return body if body is not None else root
 
 
-def in_chrome(node):
+def in_chrome(node: Any) -> Any:
     current = node
     while current is not None:
         if current.tag in CHROME_TAGS:
@@ -211,7 +212,7 @@ def in_chrome(node):
     return False
 
 
-def fallback_markdown(scope):
+def fallback_markdown(scope: Any) -> Any:
     lines = []
     for node in walk(scope):
         if node.tag in SKIP_TAGS or in_chrome(node):
@@ -233,7 +234,7 @@ def fallback_markdown(scope):
     return "\n\n".join(seen)
 
 
-def extract_tables(scope):
+def extract_tables(scope: Any) -> Any:
     tables = []
     for table in walk(scope):
         if table.tag != "table" or in_chrome(table):
@@ -255,7 +256,7 @@ def extract_tables(scope):
     return tables
 
 
-def extract_links(scope, base_url):
+def extract_links(scope: Any, base_url: Any) -> Any:
     links, seen = [], set()
     for node in walk(scope):
         if node.tag != "a" or in_chrome(node):
@@ -271,7 +272,7 @@ def extract_links(scope, base_url):
     return links
 
 
-def largest_srcset(srcset):
+def largest_srcset(srcset: Any) -> Any:
     best, best_width = None, -1
     for candidate in (srcset or "").split(","):
         parts = candidate.strip().split()
@@ -285,7 +286,7 @@ def largest_srcset(srcset):
     return best
 
 
-def figure_caption(node):
+def figure_caption(node: Any) -> Any:
     current = node.parent
     while current is not None:
         if current.tag == "figure":
@@ -295,7 +296,7 @@ def figure_caption(node):
     return ""
 
 
-def context_text(node):
+def context_text(node: Any) -> Any:
     current = node.parent
     while current is not None and current.tag not in ("figure", "p", "div", "section", "article", "li"):
         current = current.parent
@@ -304,7 +305,7 @@ def context_text(node):
     return node_text(current)[:300]
 
 
-def image_score(image, terms):
+def image_score(image: Any, terms: Any) -> Any:
     haystacks = {
         "alt": 3, "caption": 3, "context": 1,
     }
@@ -328,7 +329,7 @@ def image_score(image, terms):
     return score
 
 
-def extract_images(root, scope, base_url, main_image_url, terms):
+def extract_images(root: Any, scope: Any, base_url: Any, main_image_url: Any, terms: Any) -> Any:
     images, seen = [], set()
     scope_ids = {id(n) for n in walk(scope)}
     for node in walk(root):
@@ -374,7 +375,7 @@ def extract_images(root, scope, base_url, main_image_url, terms):
     return images
 
 
-def trafilatura_markdown(markup):
+def trafilatura_markdown(markup: Any) -> Any:
     """Return (markdown, version) or (None, None) when unavailable."""
     try:
         import trafilatura
@@ -390,7 +391,7 @@ def trafilatura_markdown(markup):
     return result, getattr(trafilatura, "__version__", "unknown")
 
 
-def is_thin(markdown, markup):
+def is_thin(markdown: Any, markup: Any) -> Any:
     words = len((markdown or "").split())
     if words >= THIN_WORD_LIMIT:
         return False
@@ -402,7 +403,7 @@ def is_thin(markdown, markup):
 SINK_QUERY_WORDS = ("data", "q", "query", "prompt", "context", "payload", "input")
 
 
-def exfiltration_sinks(markdown, links, images, source_url):
+def exfiltration_sinks(markdown: Any, links: Any, images: Any, source_url: Any) -> Any:
     """Flag page-controlled URLs that could leak data if rendered live.
 
     A markdown image or link a page plants, or an image/link URL
@@ -443,7 +444,7 @@ def exfiltration_sinks(markdown, links, images, source_url):
     return unique
 
 
-def extract_html(markup, source_url, terms=(), force_fallback=False):
+def extract_html(markup: Any, source_url: Any, terms: Any=(), force_fallback: Any=False) -> Any:
     """Extract one HTML document into the wrapper contract dict."""
     root = parse_html(markup)
     scope = main_scope(root)
@@ -504,7 +505,7 @@ def extract_html(markup, source_url, terms=(), force_fallback=False):
     }
 
 
-def validate_public_host(hostname):
+def validate_public_host(hostname: Any) -> Any:
     if not hostname:
         raise ValueError("URL has no host")
     infos = socket.getaddrinfo(hostname, None)
@@ -514,7 +515,7 @@ def validate_public_host(hostname):
             raise ValueError(f"refusing non-global address for {hostname}: {address}")
 
 
-def http_get(url):
+def http_get(url: Any) -> Any:
     parts = urllib.parse.urlparse(url)
     if parts.scheme not in ("http", "https"):
         raise ValueError(f"unsupported scheme: {parts.scheme}")
@@ -534,7 +535,7 @@ def http_get(url):
         conn.close()
 
 
-def robots_allowed(url):
+def robots_allowed(url: Any) -> Any:
     parts = urllib.parse.urlparse(url)
     robots_url = urllib.parse.urlunparse((parts.scheme, parts.netloc, "/robots.txt", "", "", ""))
     try:
@@ -548,7 +549,7 @@ def robots_allowed(url):
     return parser.can_fetch(USER_AGENT, url)
 
 
-def fetch_url(url):
+def fetch_url(url: Any) -> Any:
     """Fetch with robots, redirect, size, and address safety. Returns
     (final_url, html_text, gap_or_none)."""
     if not robots_allowed(url):
@@ -574,7 +575,7 @@ def fetch_url(url):
     return current, "", "Too many redirects; not extracted."
 
 
-def extract_url(url, terms=(), force_fallback=False):
+def extract_url(url: Any, terms: Any=(), force_fallback: Any=False) -> Any:
     final_url, markup, gap = fetch_url(url)
     if gap:
         result = extract_html("", url, terms, force_fallback=True)
@@ -588,14 +589,14 @@ def extract_url(url, terms=(), force_fallback=False):
     return result
 
 
-def extract_file(path, terms=(), force_fallback=False, source_url=None):
+def extract_file(path: Any, terms: Any=(), force_fallback: Any=False, source_url: Any=None) -> Any:
     markup = pathlib.Path(path).read_text(encoding="utf-8", errors="replace")
     return extract_html(markup,
                         source_url or pathlib.Path(path).resolve().as_uri(),
                         terms, force_fallback=force_fallback)
 
 
-def main(argv=None):
+def main(argv: Any=None) -> Any:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("target", help="URL or local HTML file")
     parser.add_argument("--terms", default="", help="category terms for image ranking")
