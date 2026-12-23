@@ -6,6 +6,18 @@ in real research rounds.
 
 ## Unreleased (2.3.0-dev)
 
+- Backlog 6 extraction ladder: structured-data JSON-LD/microdata
+  rung with visible-text-wins conflict rule, archive fallback
+  named in thin gaps, PDF rung documented next, OCR/renderer
+  parked trigger unchanged.
+- Backlog 2/3/5/7: second-labeller blind calibration (stuffed
+  agreement 17/18, needs-model 15/18, adjudications recorded);
+  distribution channel decision matrix, bundle plus public fetch
+  primary, marketplace/directory on trigger, no signup; 429
+  recovery discipline in references/rate-limits.md with
+  retry_after recorded in round log; trigger-eval harness
+  scripts/trigger_eval.py over labelled examples/trigger-cases.json.
+
 - Public-readiness fixes 3-5: enforcement floors in bundle
   (`round_log.py check` exits 2 unless floors pass, verified from
   the unzipped bundle in tests; README diagnostic-or-provisional
