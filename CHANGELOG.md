@@ -4,7 +4,7 @@ SearchUnsearchable, a taxonomy-first search skill for AI agents.
 Versions before public release; dates are when each version was adopted
 in real research rounds.
 
-## 2.3.1-dev (unreleased)
+## 2.3.1 (unreleased)
 
 - Enforcement slice: round log per-query word counts, median
   ceiling 6 floor, sequenced timestamp-ordered diagnostic
