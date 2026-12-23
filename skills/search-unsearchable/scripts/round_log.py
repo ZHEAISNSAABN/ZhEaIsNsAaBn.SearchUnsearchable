@@ -28,10 +28,60 @@ EVENT_KINDS = ("phase", "gap", "provisional", "blocked", "saturation",
                "depth_offer", "depth_override", "note")
 SOFT_CAP_DEPTH = 4
 MEDIAN_WORDS_CEILING = 6
+CANONICAL_TYPES = ("query", "page", "event")
+# Consumer-written aliases seen in the wild; summarize normalizes them
+# to the canonical type instead of silently counting zero. Canonical
+# form is references/round-log-schema.md; aliases are read tolerance,
+# never what new writers should emit.
+TYPE_ALIASES = {"text": "query", "search": "query", "open": "page"}
+KIND_ALIASES = {"text": "query", "search": "query", "image": "query",
+                "chart": "query", "page": "page", "open": "page"}
 
 
 class RoundLogError(Exception):
     """A round log problem the caller must fix."""
+
+
+def normalize_event(event: dict[str, object]) -> dict[str, object]:
+    """Return the event in canonical schema form.
+
+    Canonical: type is query, page, or event; kind is a subfield
+    (query: text/image/chart; event: EVENT_KINDS; page: none).
+    Aliases normalized on read: kind or type text/search -> query,
+    kind or type page/open -> page (open implies status opened),
+    a bare event kind -> event. Query events carry words, computed
+    from the query text when present.
+    """
+    normalized = dict(event)
+    raw_type = str(normalized.get("type", "")).strip().lower()
+    raw_kind = str(normalized.get("kind", "")).strip().lower()
+    if raw_type in CANONICAL_TYPES:
+        canonical = raw_type
+    elif raw_type in TYPE_ALIASES:
+        canonical = TYPE_ALIASES[raw_type]
+    elif raw_type in EVENT_KINDS:
+        canonical = "event"
+        normalized.setdefault("kind", raw_type)
+    elif raw_kind in KIND_ALIASES:
+        canonical = KIND_ALIASES[raw_kind]
+    elif raw_kind in EVENT_KINDS:
+        canonical = "event"
+    else:
+        return normalized
+    normalized["type"] = canonical
+    if canonical == "query":
+        if raw_kind in ("image", "chart"):
+            normalized["kind"] = raw_kind
+        else:
+            normalized["kind"] = "text"
+        query_text = str(normalized.get("query", ""))
+        if query_text:
+            normalized["words"] = len(query_text.split())
+    elif canonical == "page":
+        normalized.pop("kind", None)
+        if not normalized.get("status"):
+            normalized["status"] = "opened"
+    return normalized
 
 
 def parse_timestamp(value: str) -> datetime:
@@ -53,6 +103,7 @@ def append_event(path: Path, event: dict[str, object]) -> dict[str, object]:
     """
     if path.suffix != ".jsonl":
         raise RoundLogError(f"round log path must end .jsonl, got {path}")
+    event = normalize_event(event)
     if "seq" not in event:
         event = {**event, "seq": len(read_events(path)) + 1}
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -82,7 +133,7 @@ def read_events(path: Path) -> list[dict[str, object]]:
             raise RoundLogError(f"round log {path} line {number} is not JSON: {error}") from error
         if not isinstance(event, dict):
             raise RoundLogError(f"round log {path} line {number} is not an event object")
-        events.append(event)
+        events.append(normalize_event(event))
     return events
 
 
@@ -122,9 +173,11 @@ def verify_claimed_summary(events: list[dict[str, object]],
 
 def summarize(events: list[dict[str, object]]) -> dict[str, object]:
     """Compute the counted diagnostic fields from recorded events."""
+    events = [normalize_event(e) for e in events]
     queries = [e for e in events if e.get("type") == "query"]
     pages = [e for e in events if e.get("type") == "page"]
-    word_counts = [len(str(e.get("query", "")).split()) for e in queries]
+    word_counts = [words if isinstance((words := e.get("words")), int)
+                   else len(str(e.get("query", "")).split()) for e in queries]
     stamps = sorted(parse_timestamp(str(e["at"])) for e in events if e.get("at"))
     elapsed = (stamps[-1] - stamps[0]).total_seconds() if len(stamps) >= 2 else 0
     depths = [d for e in events if isinstance((d := e.get("depth")), int)]
@@ -307,6 +360,7 @@ def main(argv: list[str] | None = None) -> int:
             event: dict[str, object] = {
                 "type": "query",
                 "query": args.query,
+                "words": len(args.query.split()),
                 "kind": args.kind,
                 "delegated": bool(args.delegated),
                 "depth": check_depth(args.depth, args.override),

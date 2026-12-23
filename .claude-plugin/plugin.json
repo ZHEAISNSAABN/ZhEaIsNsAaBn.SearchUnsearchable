@@ -1,6 +1,6 @@
 {
   "name": "search-unsearchable",
-  "version": "2.3.1",
+  "version": "2.3.2",
   "description": "SearchUnsearchable, a taxonomy-first search skill for AI agents: Phase 0 orientation, category enumeration with short queries, deep search opening pages, relations verification, coverage gate and counted diagnostic.",
   "author": {
     "name": "Hassan Mohamed Ragai"

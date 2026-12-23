@@ -1,7 +1,7 @@
 ---
 name: search-unsearchable
 origin: https://github.com/ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable
-version: 2.3.1
+version: 2.3.2
 content_hash: placeholder-filled-at-packaging
 allowed-tools: web search, page opening, image search, bundled scripts
 permissions:
@@ -397,7 +397,9 @@ scripts carry the bookkeeping, standard library only:
   log defaults to `./round-log.jsonl`, one timestamped JSON event
   per line. `round_log.py summary` computes searches, median query
   words, stuffed-query count, pages opened, and elapsed time from
-  the recorded timestamps for the Phase 4 diagnostic.
+  the recorded timestamps for the Phase 4 diagnostic. Event schema
+  is `references/round-log-schema.md`; never hand-invent field
+  names or use kind as the type.
 
 ## Phase 4: Coverage gate and report
 
