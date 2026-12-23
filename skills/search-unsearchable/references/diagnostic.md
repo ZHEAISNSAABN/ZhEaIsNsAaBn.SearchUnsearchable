@@ -17,7 +17,10 @@ counts only, because a single grade hides which failure returned.
   asserted depth supported by computed category/page/relation
   depth; log not batch-written; required bundled scripts
   evidenced, missing named; decisions presented by native picker
-  or named plain fallback. Round log summary computes these.
+  or named plain fallback; skill version attested and not stale
+  below expected; intake gate evidenced on every query; core
+  SKILL.md sections read, unread named. Round log summary
+  computes these; any miss makes the diagnostic provisional.
 - Searches run, root versus delegated.
 - Median query length in words.
 - Stuffed-query count: queries with eight or more keywords.

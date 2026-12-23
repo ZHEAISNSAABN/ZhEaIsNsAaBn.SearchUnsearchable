@@ -22,7 +22,7 @@ nobody invents their own field names. A real fixture lives at
 | --- | --- |
 | `query` | `text` (default), `image`, `chart` |
 | `page` | no kind; outcome is `status` |
-| `event` | `phase`, `gap`, `provisional`, `blocked`, `saturation`, `depth_offer`, `depth_override`, `note`, `category`, `relation`, `script`, `decision`, `presentation` |
+| `event` | `phase`, `gap`, `provisional`, `blocked`, `saturation`, `depth_offer`, `depth_override`, `note`, `category`, `relation`, `script`, `decision`, `presentation`, `attestation`, `sections_read` |
 
 ## Fields
 
@@ -47,6 +47,10 @@ Every event carries `seq`, `type`, `at`, and `depth`. Per type:
 | `script` | event | bundled script name on a `script` event evidencing its run |
 | `presentation_mode` | event | `native_picker` or `plain_fallback` on a `presentation` event |
 | `fallback_reason` | event | why plain fallback was used; required with `plain_fallback` |
+| `intake_gate` | query | `passed` when `query_intake.py --gate` ran before this host search; required |
+| `skill_version` | event | loaded skill version on an `attestation` event |
+| `expected_version` | event | expected latest version on an `attestation` event |
+| `sections` | event | core section slugs read, on a `sections_read` event |
 
 Example lines:
 
@@ -107,11 +111,27 @@ hand-typed count cannot hide a stuffed query.
   `evidenced_scripts` from `script` events; `missing_scripts`
   makes `diagnostic_status` provisional and fails
   `required_scripts_evidence`.
+- Attestation: an `attestation` event records loaded
+  `skill_version` versus `expected_version`; missing, unparseable,
+  or stale below expected fails `skill_version_attestation` and
+  makes the diagnostic provisional.
+- Intake evidence: every query carries `intake_gate: "passed"`
+  (gate ran before the host search); missing fails
+  `intake_gate_evidence`. Summary: `queries_with_intake_gate`,
+  `intake_problems`.
+- Sections read: a `sections_read` event lists core sections
+  (`trigger_modes`, `presentation_contract`, `phase_0` to
+  `phase_4`, `provisional_ledger`, `merged_intake_extraction`);
+  unread core lands in `sections_unread`, fails
+  `core_sections_read`, provisional.
 - Presentation: `decision` events need matching `presentation`
   events; mode `native_picker`, or `plain_fallback` with an
   explicit `fallback_reason`. Violations fail
   `presentation_contract`.
-- Failing fixture: `examples/round-log-batched-failing.jsonl`
+- Failing fixtures: `examples/round-log-old-partial-failing.jsonl`
+  (stale 2.3.0, partial sections, stuffed queries, no intake,
+  missing query_intake/extract_page) and
+  `examples/round-log-batched-failing.jsonl`
   (23 lines, 18 logged queries, 0 executed, typed depth 4,
   batched timestamps) must fail `check` with exit 2.
 - Summary fields consumers may rely on: `searches`, `median_words`,
@@ -119,5 +139,5 @@ hand-typed count cannot hide a stuffed query.
   `delegated_searches`, `pages_opened`, `pages_blocked`,
   `snippet_only`, `elapsed_seconds`, `max_depth_reached`,
   `depth_overrides`, `compliance_floors`, `all_floors_pass`, plus
-  the execution, depth, batch, script, and presentation fields
-  above.
+  the execution, depth, batch, script, presentation, attestation,
+  intake, and sections fields above.
