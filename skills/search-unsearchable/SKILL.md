@@ -1,13 +1,9 @@
 ---
 name: search-unsearchable
 origin: https://github.com/ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable
-version: 2.3.0-dev
+version: 2.3.0
 content_hash: placeholder-filled-at-packaging
-allowed-tools:
-  - web search
-  - page opening
-  - image search
-  - bundled scripts
+allowed-tools: web search, page opening, image search, bundled scripts
 permissions:
   - network
   - file_read
