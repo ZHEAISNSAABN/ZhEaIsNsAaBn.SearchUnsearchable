@@ -1,0 +1,39 @@
+[
+  {
+    "id": "prov-001",
+    "claim": "Intake confidence floor 0.6 routes stuffed queries to model correctly",
+    "value": "0.6",
+    "source_url": "docs/calibration-2026-12-23.md",
+    "status": "provisional",
+    "owner": "SearchUnsearchable",
+    "clear_condition": "Second labeller labels golden set; inter-rater ceiling measured; sweep re-run on reporting set",
+    "due_date": "2027-01-23",
+    "created": "2026-12-22T00:00:00+00:00",
+    "note": "Sweep 2026-12-23: best on 18 authored cases, false pass 0 false fail 1. Supported, not cleared."
+  },
+  {
+    "id": "prov-002",
+    "claim": "Thin-page limit 80 words separates extracted content from JS/blocked shells",
+    "value": "80",
+    "source_url": "docs/extraction-trial-2026-12-22.md",
+    "status": "provisional",
+    "owner": "SearchUnsearchable",
+    "clear_condition": "Labelled page set with thin/ok labels and threshold sweep",
+    "due_date": "2027-01-23",
+    "created": "2026-12-22T00:00:00+00:00",
+    "note": "Trial 22 pages: cutoff misclassified none, shortest ok 173 words. Re-dated 2026-12-23."
+  },
+  {
+    "id": "prov-003",
+    "claim": "Depth soft cap 4 before warning and user go-ahead",
+    "value": "4",
+    "source_url": "skills/search-unsearchable/references/depth.md",
+    "status": "cleared",
+    "owner": "SearchUnsearchable",
+    "clear_condition": "User policy decision",
+    "due_date": "2026-12-23",
+    "created": "2026-12-22T00:00:00+00:00",
+    "cleared_at": "2026-12-23T00:00:00+00:00",
+    "note": "Cleared as policy: user set soft cap with warning plus go-ahead 2026-12-22; not an empirical threshold."
+  }
+]

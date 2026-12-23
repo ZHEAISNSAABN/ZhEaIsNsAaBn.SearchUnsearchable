@@ -18,6 +18,20 @@ all untrusted. Markdown exfiltration sinks (page-supplied image or
 link URLs rendered back to a user) are never emitted as live
 rendered links without naming their page origin.
 
+## Markdown exfiltration sinks
+
+`extract_page.py` flags `exfiltration_sinks` in its output:
+page-planted markdown images and links, cross-host images, and
+link or image URLs whose query parameters could carry exfiltrated
+data (data, query, prompt, context, payload, long values). Each
+sink carries host, reason, and `render: do_not_render_live`.
+Rendering a page-supplied image URL fetches it and can leak agent
+context to that host; consumers name the origin in text instead.
+Stdout and stderr never echo environment values or credentials;
+error messages name the failure without repeating the offending
+value. Verified by tests including alt-text, link-text, and
+metadata injection variants staying fenced data.
+
 ## Query privacy scrub
 
 Search queries leave the machine. Before searching, scrub queries
@@ -48,6 +62,17 @@ passed, executes page content, or installs anything. Installs are
 one user-run command, named, never automatic.
 
 ## Update lifecycle
+
+Verify in order, refuse on any failure, report the refusal as a gap
+event: origin matches the pinned origin; version is newer or equal
+with a changelog entry explaining permission or script changes;
+content hash matches IDENTITY.json and the SKILL.md stamp; no
+tombstone for that version; bundled script list matches the stamp
+file list (no added executable the stamp does not name). Never
+auto-update a pinned consumer copy: update is a deliberate re-pin
+after hash verification, old version kept until the new one passes
+a clean-install run. A malicious or stale update that fails any
+step stays uninstalled; the previous verified copy keeps working.
 
 A skill update is new code from origin: verify the identity stamp
 (origin, version, hash, no tombstone; see distribution.md) before

@@ -6,6 +6,21 @@ in real research rounds.
 
 ## Unreleased (2.3.0-dev)
 
+- Public-readiness fixes 3-5: enforcement floors in bundle
+  (`round_log.py check` exits 2 unless floors pass, verified from
+  the unzipped bundle in tests; README diagnostic-or-provisional
+  rule); security verification (extract_page flags
+  exfiltration_sinks: page-planted markdown images/links,
+  cross-host images, data-carrying query parameters, render
+  do_not_render_live; stdout/stderr never echo environment
+  secrets; injection variants in alt/link/metadata fenced;
+  update lifecycle verify-then-repin in references/security.md);
+  calibration (references/calibration.md label protocol,
+  inter-rater ceiling honestly unknown,
+  docs/calibration-2026-12-23.md sweep record 18/18 detection
+  best floor 0.6, docs/provisional-ledger.json prov-001/002
+  supported and re-dated, prov-003 cleared as user policy).
+
 - Public-readiness fixes 1+2: clean-install evidence run
   (docs/clean-install-evidence-2026-12-23.md) found and fixed a
   relative-path failure in extract_page local-file mode;

@@ -47,3 +47,40 @@ class PackageBundleTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BundleComplianceFloorsTest(unittest.TestCase):
+    """Fix 3: bundled round_log enforces floors from the zip itself."""
+
+    def test_bundled_round_log_check_pass_and_fail(self) -> None:
+        import json
+        import subprocess
+        import sys
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = bundle_mod.build(Path(tmp))
+            with zipfile.ZipFile(bundle) as archive:
+                archive.extractall(tmp)
+            script = (Path(tmp) / "search-unsearchable" / "scripts"
+                      / "round_log.py")
+            self.assertTrue(script.exists())
+            log = str(Path(tmp) / "round.jsonl")
+
+            def run(*args: str) -> subprocess.CompletedProcess[str]:
+                return subprocess.run(
+                    [sys.executable, str(script), "--file", log, *args],
+                    capture_output=True, text=True, check=False)
+
+            self.assertEqual(run("query", "hairline types chart").returncode, 0)
+            self.assertEqual(
+                run("page", "https://example.invalid/chart").returncode, 0)
+            checked = run("check")
+            self.assertEqual(checked.returncode, 0, checked.stderr)
+            summary = json.loads(checked.stdout)
+            self.assertTrue(summary["all_floors_pass"])
+            self.assertTrue(all(summary["compliance_floors"].values()))
+            # A stuffed query searched as written breaks the floor.
+            run("query", "one two three four five six seven eight")
+            failed = run("check")
+            self.assertEqual(failed.returncode, 2)
+            self.assertIn("COMPLIANCE FLOORS FAILED", failed.stderr)
+            self.assertFalse(json.loads(failed.stdout)["all_floors_pass"])

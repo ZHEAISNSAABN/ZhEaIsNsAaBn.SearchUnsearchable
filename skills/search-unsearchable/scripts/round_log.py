@@ -38,7 +38,7 @@ def parse_timestamp(value: str) -> datetime:
     try:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError as error:
-        raise RoundLogError(f"timestamp must be ISO 8601, got {value!r}") from error
+        raise RoundLogError("timestamp must be ISO 8601") from error
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=timezone.utc)
     return parsed
@@ -100,15 +100,17 @@ def summarize(events: list[dict[str, object]]) -> dict[str, object]:
     gaps_named = sum(1 for e in pages if e.get("status") in ("blocked", "snippet")) + sum(
         1 for e in notes if e.get("kind") in ("gap", "blocked"))
     overrides = sum(1 for e in notes if e.get("kind") == "depth_override")
+    floors = {
+        "stuffed_zero": stuffed == 0,
+        "pages_opened_or_gap_named": opened > 0 or gaps_named > 0,
+        "depth_override_recorded": overrides > 0 or not depths
+        or max(depths) <= SOFT_CAP_DEPTH,
+    }
     return {
+        "all_floors_pass": all(floors.values()) and len(queries) > 0,
         "depth_overrides": overrides,
         "soft_cap_exceeded": bool(depths) and max(depths) > SOFT_CAP_DEPTH,
-        "compliance_floors": {
-            "stuffed_zero": stuffed == 0,
-            "pages_opened_or_gap_named": opened > 0 or gaps_named > 0,
-            "depth_override_recorded": overrides > 0 or not depths
-            or max(depths) <= SOFT_CAP_DEPTH,
-        },
+        "compliance_floors": floors,
         "max_depth_reached": max(depths) if depths else 0,
         "events_by_depth": by_depth,
         "saturation_stops": sum(1 for e in notes if e.get("kind") == "saturation"),
@@ -237,6 +239,10 @@ def build_parser() -> argparse.ArgumentParser:
     summary = subparsers.add_parser("summary", help="Print the counted diagnostic as JSON.")
     _add_file_argument(summary)
 
+    check = subparsers.add_parser(
+        "check", help="Exit 2 unless every compliance floor passes.")
+    _add_file_argument(check)
+
     return parser
 
 
@@ -271,7 +277,12 @@ def main(argv: list[str] | None = None) -> int:
             tail_events(path, lines=args.lines, follow=args.follow,
                         interval=args.interval, timeout=args.timeout)
             return 0
-        print(json.dumps(summarize(read_events(path)), indent=2))
+        result = summarize(read_events(path))
+        print(json.dumps(result, indent=2))
+        if args.command == "check" and not result["all_floors_pass"]:
+            print("COMPLIANCE FLOORS FAILED: round is provisional until "
+                  "floors pass or gaps are named", file=sys.stderr)
+            return 2
         return 0
     except RoundLogError as error:
         print(str(error), file=sys.stderr)

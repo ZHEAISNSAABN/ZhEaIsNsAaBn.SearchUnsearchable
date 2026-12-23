@@ -160,6 +160,15 @@ shape on the hairline case.
 
 ## The counted diagnostic
 
+**Diagnostic-or-provisional rule:** a round that cannot produce the
+counted diagnostic artifact (`round_log.py summary`, floors checked
+with `round_log.py check`, exit 2 on failure) is provisional as a
+whole, however good its prose sounds. The bundle ships the checker;
+embedding consumers run it from the unzipped bundle and attach the
+summary, or label every claim from the round provisional. Five
+consumer runs once claimed this skill while never executing it;
+this rule is the mechanical answer.
+
 Every round ends with the same counted fields, so rounds and versions
 stay comparable: searches root versus delegated, median query length,
 stuffed-query count (eight or more keywords), image-chart searches,

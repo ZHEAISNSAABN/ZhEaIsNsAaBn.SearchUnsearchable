@@ -399,6 +399,50 @@ def is_thin(markdown, markup):
 
 
 
+SINK_QUERY_WORDS = ("data", "q", "query", "prompt", "context", "payload", "input")
+
+
+def exfiltration_sinks(markdown, links, images, source_url):
+    """Flag page-controlled URLs that could leak data if rendered live.
+
+    A markdown image or link a page plants, or an image/link URL
+    carrying long or credential-shaped query values, can send agent
+    context to a third-party host the moment a renderer fetches it.
+    Flag every such sink; consumers must not render them live.
+    """
+    sinks = []
+    source_host = urllib.parse.urlparse(source_url).hostname or ""
+    for match in re.finditer(r"(!?)\[[^\]]*\]\((https?://[^)\s]+)\)", markdown or ""):
+        sinks.append({"kind": "markdown_image" if match.group(1) else "markdown_link",
+                      "url": match.group(2),
+                      "host": urllib.parse.urlparse(match.group(2)).hostname or "",
+                      "reason": "page-planted markdown URL; rendering fetches it",
+                      "render": "do_not_render_live"})
+    candidates = [("link", link["href"]) for link in links]
+    candidates += [("image", image["src"]) for image in images]
+    for kind, url in candidates:
+        parts = urllib.parse.urlparse(url)
+        query = urllib.parse.parse_qsl(parts.query)
+        suspicious = [name for name, value in query
+                      if name.lower() in SINK_QUERY_WORDS or len(value) >= 40]
+        if suspicious:
+            sinks.append({"kind": kind, "url": url, "host": parts.hostname or "",
+                          "reason": "query parameters could carry leaked data: "
+                                    + ", ".join(sorted(set(suspicious))),
+                          "render": "do_not_render_live"})
+        elif kind == "image" and parts.hostname and parts.hostname != source_host:
+            sinks.append({"kind": kind, "url": url, "host": parts.hostname,
+                          "reason": "cross-host image; rendering reveals viewer to third party",
+                          "render": "do_not_render_live"})
+    seen, unique = set(), []
+    for sink in sinks:
+        key = (sink["kind"], sink["url"])
+        if key not in seen:
+            seen.add(key)
+            unique.append(sink)
+    return unique
+
+
 def extract_html(markup, source_url, terms=(), force_fallback=False):
     """Extract one HTML document into the wrapper contract dict."""
     root = parse_html(markup)
@@ -424,8 +468,17 @@ def extract_html(markup, source_url, terms=(), force_fallback=False):
         gaps.append(f"Thin content: {words} words extracted; page may be "
                     "JavaScript built, blocked, or a document needing OCR. "
                     "Treat claims from it as provisional at best.")
+    links = extract_links(scope, source_url)
+    images = extract_images(root, scope, source_url, meta["main_image"],
+                            [t.lower() for t in terms])
+    sinks = exfiltration_sinks(markdown, links, images, source_url)
+    if sinks:
+        gaps.append(f"Security: {len(sinks)} markdown/link/image leak "
+                    "sink(s) flagged in exfiltration_sinks; do not render "
+                    "page-supplied URLs live.")
     return {
         "content_trust": "untrusted_page_text",
+        "exfiltration_sinks": sinks,
         "injection_fence": INJECTION_FENCE,
         "source_url": source_url,
         "final_url": source_url,
@@ -437,9 +490,8 @@ def extract_html(markup, source_url, terms=(), force_fallback=False):
         "licence": meta["licence"],
         "markdown": markdown,
         "tables": extract_tables(scope),
-        "links": extract_links(scope, source_url),
-        "images": extract_images(root, scope, source_url, meta["main_image"],
-                                 [t.lower() for t in terms]),
+        "links": links,
+        "images": images,
         "extraction": {
             "layer": layer,
             "tool": tool,
