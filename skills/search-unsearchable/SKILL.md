@@ -1,7 +1,7 @@
 ---
 name: search-unsearchable
 origin: https://github.com/ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable
-version: 2.3.3
+version: 2.3.4
 content_hash: placeholder-filled-at-packaging
 allowed-tools: web search, page opening, image search, bundled scripts
 permissions:
@@ -52,6 +52,20 @@ the mode plus its floors are how execution is checked.
 - Escalate light to full the moment a new category system, a
   contradiction between classifiers, or a money decision appears.
   De-escalating full to light mid-round is an amendment, recorded.
+
+Attestation before searching, every mode above skip: record the
+loaded skill version against the expected latest version
+(`round_log.py event attestation "loaded" --skill-version <loaded>
+--expected-version <latest>`) and the core sections actually read
+(`event sections_read "core" --sections trigger_modes,
+presentation_contract,phase_0,phase_1,phase_2,phase_3,phase_4,
+provisional_ledger,merged_intake_extraction`). A stale loaded
+version, missing attestation, or unread core section makes the
+round provisional: invocation is not execution, and a partial read
+is not the full process. Run `query_intake.py --gate` before every
+host search and record it on the query event
+(`--intake-gate passed`); a query without intake evidence fails
+the intake_gate_evidence floor.
 
 Compliance floors, every mode above skip: stuffed queries searched
 as written = 0; pages opened > 0 or every failure a named gap;
@@ -408,8 +422,9 @@ scripts carry the bookkeeping, standard library only:
   provisional knowledge, and this gate is where that rule bites.
 - **Round log capture during the round.** Record events as they
   happen, never reconstructed after:
-  `scripts/round_log.py query "<exact query>" --results <count>`
-  for every executed search, after it runs, so the event carries
+  `scripts/round_log.py query "<exact query>" --results <count>
+  --intake-gate passed` for every executed search, after the
+  intake gate ran before it and the search ran, so the event carries
   execution evidence (`results` count and `executed_at`); a logged
   query without them is intention, not execution, and fails the
   execution_evidence floor. `--kind image` or `--kind chart` for
@@ -461,7 +476,8 @@ scripts carry the bookkeeping, standard library only:
   opened > 0 or gaps named, executed queries equal logged queries,
   computed depth supports asserted depth, not batch-written,
   required scripts evidenced with missing named, presentation
-  contract kept, provisional entering gates = 0, trigger
+  contract kept, skill version attested and not stale, intake
+  gate evidenced per query, core sections read, provisional entering gates = 0, trigger
   mode used, protocol lock present or absent with amendments named.
 - State freshness: when the sources date from, and what event or date
   should trigger a re-run. Ranges and classifications age, and a stale

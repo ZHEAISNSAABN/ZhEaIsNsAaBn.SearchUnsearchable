@@ -224,11 +224,17 @@ class EnforcementTests(unittest.TestCase):
         self.assertEqual(self.run_cli("check").returncode, 2)
 
     def test_seq_assigned_and_integrity_passes(self) -> None:
+        self.run_cli("event", "attestation", "loaded skill",
+                     "--skill-version", "2.3.4", "--expected-version", "2.3.4",
+                     "--at", "2026-12-23T11:58:00+00:00")
+        self.run_cli("event", "sections_read", "core sections",
+                     "--sections", "trigger_modes,presentation_contract,phase_0,phase_1,phase_2,phase_3,phase_4,provisional_ledger,merged_intake_extraction",
+                     "--at", "2026-12-23T11:59:00+00:00")
         self.run_cli("event", "script", "query_intake gate ran",
                      "--script", "query_intake",
                      "--at", "2026-12-23T12:00:00+00:00")
         self.run_cli("query", "hairline types chart", "--results", "9",
-                     "--category", "shape",
+                     "--category", "shape", "--intake-gate", "passed",
                      "--at", "2026-12-23T12:01:00+00:00")
         self.run_cli("event", "script", "extract_page ran",
                      "--script", "extract_page",
@@ -236,7 +242,7 @@ class EnforcementTests(unittest.TestCase):
         self.run_cli("page", "https://example.invalid/a",
                      "--at", "2026-12-23T12:03:00+00:00")
         lines = [json.loads(x) for x in Path(self.path).read_text().splitlines()]
-        self.assertEqual([e["seq"] for e in lines], [1, 2, 3, 4])
+        self.assertEqual([e["seq"] for e in lines], [1, 2, 3, 4, 5, 6])
         summary = json.loads(self.run_cli("summary").stdout)
         self.assertEqual(summary["integrity_problems"], [])
         self.assertTrue(summary["all_floors_pass"])
@@ -258,11 +264,17 @@ class EnforcementTests(unittest.TestCase):
         self.assertIn("hand-typed", completed.stderr)
 
     def test_claimed_summary_mismatch_rejected_match_passes(self) -> None:
+        self.run_cli("event", "attestation", "loaded skill",
+                     "--skill-version", "2.3.4", "--expected-version", "2.3.4",
+                     "--at", "2026-12-23T11:58:00+00:00")
+        self.run_cli("event", "sections_read", "core sections",
+                     "--sections", "trigger_modes,presentation_contract,phase_0,phase_1,phase_2,phase_3,phase_4,provisional_ledger,merged_intake_extraction",
+                     "--at", "2026-12-23T11:59:00+00:00")
         self.run_cli("event", "script", "query_intake gate ran",
                      "--script", "query_intake",
                      "--at", "2026-12-23T12:00:00+00:00")
         self.run_cli("query", "hairline types chart", "--results", "9",
-                     "--category", "shape",
+                     "--category", "shape", "--intake-gate", "passed",
                      "--at", "2026-12-23T12:01:00+00:00")
         self.run_cli("event", "script", "extract_page ran",
                      "--script", "extract_page",
@@ -343,18 +355,24 @@ class ExecutionEvidenceTests(unittest.TestCase):
 
     def evidenced_events(self) -> list[dict[str, object]]:
         return [
+            {"type": "event", "kind": "attestation", "skill_version": "2.3.4",
+             "expected_version": "2.3.4", "message": "loaded", "seq": 1,
+             "depth": 1, "at": "2026-12-23T11:58:00+00:00"},
+            {"type": "event", "kind": "sections_read",
+             "sections": list(round_log.CORE_SECTIONS), "message": "core",
+             "seq": 2, "depth": 1, "at": "2026-12-23T11:59:00+00:00"},
             {"type": "event", "kind": "script", "script": "query_intake",
-             "message": "intake gate ran", "seq": 1, "depth": 1,
+             "message": "intake gate ran", "seq": 3, "depth": 1,
              "at": "2026-12-23T12:00:00+00:00"},
             {"type": "query", "query": "hairline types chart", "kind": "chart",
              "results": 9, "executed_at": "2026-12-23T12:01:00+00:00",
-             "category": "shape", "seq": 2, "depth": 1,
+             "category": "shape", "intake_gate": "passed", "seq": 4, "depth": 1,
              "at": "2026-12-23T12:01:00+00:00"},
             {"type": "event", "kind": "script", "script": "extract_page",
-             "message": "extraction ran", "seq": 3, "depth": 1,
+             "message": "extraction ran", "seq": 5, "depth": 1,
              "at": "2026-12-23T12:02:00+00:00"},
             {"type": "page", "url": "https://example.invalid/a",
-             "status": "opened", "seq": 4, "depth": 1,
+             "status": "opened", "seq": 6, "depth": 1,
              "at": "2026-12-23T12:03:00+00:00"},
         ]
 
@@ -368,8 +386,8 @@ class ExecutionEvidenceTests(unittest.TestCase):
 
     def test_missing_execution_evidence_fails_floor(self) -> None:
         events = self.evidenced_events()
-        del events[1]["results"]
-        del events[1]["executed_at"]
+        del events[3]["results"]
+        del events[3]["executed_at"]
         summary = round_log.summarize(events)
         self.assertEqual(summary["executed_queries"], 0)
         self.assertFalse(summary["compliance_floors"]["execution_evidence"])
@@ -378,7 +396,7 @@ class ExecutionEvidenceTests(unittest.TestCase):
 
     def test_asserted_depth_above_computed_is_provisional(self) -> None:
         events = self.evidenced_events()
-        events[1]["depth"] = 4
+        events[3]["depth"] = 4
         summary = round_log.summarize(events)
         self.assertEqual(summary["asserted_depth"], 4)
         self.assertEqual(summary["computed_depth"], 1)
@@ -415,7 +433,7 @@ class ExecutionEvidenceTests(unittest.TestCase):
 
     def test_missing_required_scripts_provisional(self) -> None:
         events = self.evidenced_events()
-        events[1]["category"] = "phonetic orbit"
+        events[3]["category"] = "phonetic orbit"
         summary = round_log.summarize(events)
         self.assertIn("phonetic_orbit", summary["required_scripts"])
         self.assertEqual(summary["missing_scripts"], ["phonetic_orbit"])
@@ -426,10 +444,10 @@ class ExecutionEvidenceTests(unittest.TestCase):
     def test_presentation_contract_modes(self) -> None:
         events = [*self.evidenced_events(),
             {"type": "event", "kind": "decision", "message": "depth choice",
-             "seq": 5, "depth": 1, "at": "2026-12-23T12:04:00+00:00"},
+             "seq": 7, "depth": 1, "at": "2026-12-23T12:04:00+00:00"},
             {"type": "event", "kind": "presentation",
              "presentation_mode": "plain_fallback", "message": "depth choice",
-             "seq": 6, "depth": 1, "at": "2026-12-23T12:05:00+00:00"}]
+             "seq": 8, "depth": 1, "at": "2026-12-23T12:05:00+00:00"}]
         summary = round_log.summarize(events)
         self.assertEqual(summary["presentation_modes"], ["plain_fallback"])
         self.assertFalse(summary["compliance_floors"]["presentation_contract"])
@@ -439,6 +457,43 @@ class ExecutionEvidenceTests(unittest.TestCase):
         events[-1]["presentation_mode"] = "native_picker"
         summary = round_log.summarize(events)
         self.assertTrue(summary["all_floors_pass"])
+
+
+    def test_stale_version_and_missing_attestation_provisional(self) -> None:
+        events = self.evidenced_events()
+        events[0]["skill_version"] = "2.3.0"
+        summary = round_log.summarize(events)
+        self.assertTrue(summary["skill_version_stale"])
+        self.assertFalse(summary["compliance_floors"]["skill_version_attestation"])
+        self.assertEqual(summary["diagnostic_status"], "provisional")
+        summary = round_log.summarize(events[1:])
+        self.assertIn("missing", summary["attestation_problems"][0])
+
+    def test_intake_gate_and_sections_floors(self) -> None:
+        events = self.evidenced_events()
+        del events[3]["intake_gate"]
+        events[1]["sections"] = ["trigger_modes", "phase_0"]
+        summary = round_log.summarize(events)
+        self.assertEqual(summary["queries_with_intake_gate"], 0)
+        self.assertFalse(summary["compliance_floors"]["intake_gate_evidence"])
+        self.assertIn("phase_4", summary["sections_unread"])
+        self.assertFalse(summary["compliance_floors"]["core_sections_read"])
+        self.assertFalse(summary["all_floors_pass"])
+
+    def test_old_partial_fixture_fails(self) -> None:
+        fixture = REPO_ROOT / "examples" / "round-log-old-partial-failing.jsonl"
+        summary = round_log.summarize(round_log.read_events(fixture))
+        self.assertEqual(summary["attested_skill_version"], "2.3.0")
+        self.assertTrue(summary["skill_version_stale"])
+        self.assertEqual(summary["queries_with_intake_gate"], 0)
+        self.assertIn("query_intake", summary["missing_scripts"])
+        self.assertIn("extract_page", summary["missing_scripts"])
+        self.assertTrue(summary["sections_unread"])
+        self.assertEqual(summary["diagnostic_status"], "provisional")
+        completed = subprocess.run(
+            [sys.executable, str(SCRIPT), "--file", str(fixture), "check"],
+            capture_output=True, text=True, check=False)
+        self.assertEqual(completed.returncode, 2)
 
     def test_batched_failing_fixture_check_exit_2(self) -> None:
         fixture = REPO_ROOT / "examples" / "round-log-batched-failing.jsonl"

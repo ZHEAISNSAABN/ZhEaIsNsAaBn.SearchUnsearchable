@@ -26,13 +26,18 @@ QUERY_KINDS = ("text", "image", "chart")
 PAGE_STATUSES = ("opened", "blocked", "snippet")
 EVENT_KINDS = ("phase", "gap", "provisional", "blocked", "saturation",
                "depth_offer", "depth_override", "note", "category",
-               "relation", "script", "decision", "presentation")
+               "relation", "script", "decision", "presentation",
+               "attestation", "sections_read")
 PRESENTATION_MODES = ("native_picker", "plain_fallback")
 BATCH_QUERY_LIMIT = 5
 BATCH_QUERY_WINDOW_SECONDS = 1.0
 BATCH_PAGE_WINDOW_SECONDS = 0.2
 SOFT_CAP_DEPTH = 4
 MEDIAN_WORDS_CEILING = 6
+SKILL_VERSION = "2.3.4-dev"
+CORE_SECTIONS = ("trigger_modes", "presentation_contract", "phase_0",
+                 "phase_1", "phase_2", "phase_3", "phase_4",
+                 "provisional_ledger", "merged_intake_extraction")
 CANONICAL_TYPES = ("query", "page", "event")
 # Consumer-written aliases seen in the wild; summarize normalizes them
 # to the canonical type instead of silently counting zero. Canonical
@@ -320,6 +325,73 @@ def presentation_problems(notes: list[dict[str, object]]) -> tuple[list[str], li
     return modes, problems
 
 
+def _version_tuple(value: object) -> tuple[int, ...] | None:
+    text = str(value or "").strip().lower().lstrip("v")
+    core = text.split("-", 1)[0].split("+", 1)[0]
+    parts = core.split(".")
+    if not core or not all(part.isdigit() for part in parts):
+        return None
+    return tuple(int(part) for part in parts)
+
+
+def attestation_problems(notes: list[dict[str, object]]) -> tuple[str, str, bool, list[str]]:
+    """Skill version attested at round start; stale is provisional.
+
+    The attestation event records the version actually loaded and
+    the expected (latest store) version. Missing attestation, an
+    unparseable version, or loaded below expected fails the floor:
+    a consumer running an old skill on paper is not evidenced.
+    """
+    events = [n for n in notes if n.get("kind") == "attestation"]
+    if not events:
+        return "", SKILL_VERSION, False, ["missing skill version attestation event"]
+    note = events[-1]
+    loaded = str(note.get("skill_version") or note.get("version") or "")
+    expected = str(note.get("expected_version") or SKILL_VERSION)
+    loaded_tuple, expected_tuple = _version_tuple(loaded), _version_tuple(expected)
+    if loaded_tuple is None:
+        return loaded, expected, False, [f"attested skill_version {loaded!r} unparseable"]
+    if expected_tuple is None:
+        return loaded, expected, False, [f"expected_version {expected!r} unparseable"]
+    width = max(len(loaded_tuple), len(expected_tuple))
+    stale = (loaded_tuple + (0,) * width)[:width] < (expected_tuple + (0,) * width)[:width]
+    problems = [f"skill version {loaded} stale below expected {expected}"] if stale else []
+    return loaded, expected, stale, problems
+
+
+def intake_problems(queries: list[dict[str, object]]) -> list[str]:
+    """Every host search needs its intake gate recorded before it ran."""
+    problems = []
+    for index, query in enumerate(queries, start=1):
+        gate = query.get("intake_gate")
+        recorded = gate is True or str(gate or "").strip().lower() in (
+            "passed", "pass", "ok", "exit_0", "0") or query.get("intake_gate_exit") == 0
+        if not recorded:
+            problems.append(f"query {index} missing intake_gate evidence")
+    return problems
+
+
+def _section_slug(value: object) -> str:
+    return "_".join(str(value).strip().lower().replace("-", " ").split())
+
+
+def sections_problems(notes: list[dict[str, object]]) -> tuple[list[str], list[str], list[str]]:
+    """Core SKILL.md sections read; unread core is provisional."""
+    read: list[str] = []
+    for note in notes:
+        if note.get("kind") != "sections_read":
+            continue
+        raw = note.get("sections") or note.get("message") or ""
+        items = raw if isinstance(raw, list) else str(raw).replace(";", ",").split(",")
+        for item in items:
+            slug = _section_slug(item)
+            if slug and slug not in read:
+                read.append(slug)
+    unread = [s for s in CORE_SECTIONS if s not in read]
+    problems = [f"core sections unread: {', '.join(unread)}"] if unread else []
+    return read, unread, problems
+
+
 def verify_claimed_summary(events: list[dict[str, object]],
                            claimed: dict[str, object]) -> list[str]:
     """Recompute from events; a claimed summary must agree field by field."""
@@ -364,8 +436,12 @@ def summarize(events: list[dict[str, object]]) -> dict[str, object]:
     required_scripts, evidenced_scripts, missing_scripts = script_evidence(
         events, queries, pages, notes)
     presentation_modes, presentation_issues = presentation_problems(notes)
+    attested_version, expected_version, version_stale, attest_issues = attestation_problems(notes)
+    intake_issues = intake_problems(queries)
+    sections_read, sections_unread, sections_issues = sections_problems(notes)
     provisional = bool(exec_problems or batch or depth_provisional
-                       or missing_scripts or presentation_issues)
+                       or missing_scripts or presentation_issues
+                       or attest_issues or intake_issues or sections_issues)
     floors = {
         "stuffed_zero": stuffed == 0,
         "median_words_ceiling": median <= MEDIAN_WORDS_CEILING,
@@ -378,6 +454,9 @@ def summarize(events: list[dict[str, object]]) -> dict[str, object]:
         "not_batch_written": not batch,
         "required_scripts_evidence": not missing_scripts,
         "presentation_contract": not presentation_issues,
+        "skill_version_attestation": not attest_issues,
+        "intake_gate_evidence": not intake_issues and bool(queries),
+        "core_sections_read": not sections_issues,
     }
     return {
         "all_floors_pass": all(floors.values()) and len(queries) > 0,
@@ -405,6 +484,16 @@ def summarize(events: list[dict[str, object]]) -> dict[str, object]:
         "missing_scripts": missing_scripts,
         "provisional_consequence": provisional,
         "diagnostic_status": "provisional" if provisional else "evidenced",
+        "attested_skill_version": attested_version,
+        "expected_skill_version": expected_version,
+        "skill_version_stale": version_stale,
+        "attestation_problems": attest_issues,
+        "queries_with_intake_gate": len(queries) - len(intake_issues),
+        "intake_problems": intake_issues,
+        "core_sections": list(CORE_SECTIONS),
+        "sections_read": sections_read,
+        "sections_unread": sections_unread,
+        "sections_problems": sections_issues,
         "presentation_modes": presentation_modes,
         "presentation_problems": presentation_issues,
         "median_words": median,
@@ -511,6 +600,8 @@ def build_parser() -> argparse.ArgumentParser:
                        help="When the search executed (ISO 8601); defaults "
                             "to the event timestamp when --results is given.")
     query.add_argument("--category", default="", help="Category this query belongs to.")
+    query.add_argument("--intake-gate", choices=("passed",), default=None,
+                       help="Record query_intake --gate passed before this search.")
     query.add_argument("--at", default="", help="Event timestamp override (ISO 8601).")
 
     page = subparsers.add_parser("page", help="Record one page opened, blocked, or snippet-only.")
@@ -539,6 +630,12 @@ def build_parser() -> argparse.ArgumentParser:
     event.add_argument("--presentation-mode", choices=PRESENTATION_MODES,
                        default=None,
                        help="How a decision was presented to the user.")
+    event.add_argument("--skill-version", default="",
+                       help="Loaded skill version for an attestation event.")
+    event.add_argument("--expected-version", default="",
+                       help="Expected latest version for an attestation event.")
+    event.add_argument("--sections", default="",
+                       help="Comma-separated core sections for sections_read.")
     event.add_argument("--fallback-reason", default="",
                        help="Why plain_fallback was used; required then.")
     event.add_argument("--at", default="", help="Event timestamp override (ISO 8601).")
@@ -580,6 +677,7 @@ def main(argv: list[str] | None = None) -> int:
                 "category": args.category,
                 "depth": check_depth(args.depth, args.override),
                 "at": stamp,
+                "intake_gate": args.intake_gate or "",
             }
             if args.results is not None:
                 event["results"] = args.results
@@ -599,6 +697,9 @@ def main(argv: list[str] | None = None) -> int:
                      "script": args.script,
                      "presentation_mode": args.presentation_mode or "",
                      "fallback_reason": args.fallback_reason,
+                     "skill_version": args.skill_version,
+                     "expected_version": args.expected_version,
+                     "sections": [s.strip() for s in args.sections.split(",") if s.strip()],
                      "depth": check_depth(args.depth, args.override),
                      "at": _timestamp(args)}
             print(json.dumps(append_event(path, event), ensure_ascii=False))
