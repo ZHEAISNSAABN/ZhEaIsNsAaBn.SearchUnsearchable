@@ -22,7 +22,7 @@ nobody invents their own field names. A real fixture lives at
 | --- | --- |
 | `query` | `text` (default), `image`, `chart` |
 | `page` | no kind; outcome is `status` |
-| `event` | `phase`, `gap`, `provisional`, `blocked`, `saturation`, `depth_offer`, `depth_override`, `note` |
+| `event` | `phase`, `gap`, `provisional`, `blocked`, `saturation`, `depth_offer`, `depth_override`, `note`, `category`, `relation`, `script`, `decision`, `presentation` |
 
 ## Fields
 
@@ -41,12 +41,17 @@ Every event carries `seq`, `type`, `at`, and `depth`. Per type:
 | `status` | page | `opened`, `blocked`, or `snippet` |
 | `retry_after` | page, event | Retry-After seconds when blocked, else 0 |
 | `message` | event | plain-words event message |
-| `category` | event | category the event belongs to, may be empty |
+| `category` | query, event | category the event belongs to, may be empty |
+| `results` | query | result count returned by the executed search; execution evidence, required |
+| `executed_at` | query | ISO 8601 time the search executed; execution evidence, required |
+| `script` | event | bundled script name on a `script` event evidencing its run |
+| `presentation_mode` | event | `native_picker` or `plain_fallback` on a `presentation` event |
+| `fallback_reason` | event | why plain fallback was used; required with `plain_fallback` |
 
 Example lines:
 
 ```json
-{"type": "query", "query": "hairline types chart", "words": 3, "kind": "chart", "delegated": false, "depth": 1, "at": "2026-12-23T12:44:49+00:00", "seq": 1}
+{"type": "query", "query": "hairline types chart", "words": 3, "kind": "chart", "delegated": false, "category": "shape", "results": 9, "executed_at": "2026-12-23T12:44:49+00:00", "depth": 1, "at": "2026-12-23T12:44:49+00:00", "seq": 1}
 {"type": "page", "url": "https://example.invalid/a", "status": "opened", "retry_after": 0.0, "depth": 1, "at": "2026-12-23T12:45:10+00:00", "seq": 2}
 {"type": "event", "kind": "gap", "message": "page blocked, re-open queued", "category": "shape", "retry_after": 120.0, "depth": 1, "at": "2026-12-23T12:45:40+00:00", "seq": 3}
 ```
@@ -81,8 +86,38 @@ hand-typed count cannot hide a stuffed query.
 - `round_log.py check` exits 2 unless every compliance floor passes;
   `check --summary <file>` recomputes a claimed summary from the
   events and rejects hand-typed summaries.
+- Execution evidence: every query event carries `results` and
+  `executed_at`. Summary reports `logged_queries` versus
+  `executed_queries`; missing evidence fails the
+  `execution_evidence` floor. A log of intended searches passes
+  nothing.
+- Computed depth: `computed_depth` derives from category, page,
+  and relation evidence (depth 2 needs 2 categories and 2 opened
+  pages, depth 3 adds a third of each and 1 relation, depth 4
+  needs 4, 4, and 2). `asserted_depth` above it sets
+  `depth_provisional` and fails `computed_depth_evidence`.
+- Batch-written detection: more than 5 query events within 1
+  second, or page events within 0.2 seconds, sets `batch_written`,
+  lands in `integrity_problems`, and fails `not_batch_written`.
+  Log as events happen, sequentially.
+- Required scripts: `required_scripts` (query_intake and round_log
+  when queries run, extract_page when pages open, phonetic_orbit
+  for orbit work, axis_pack_check for axis packs or full mode,
+  provisional_ledger for provisional claims) versus
+  `evidenced_scripts` from `script` events; `missing_scripts`
+  makes `diagnostic_status` provisional and fails
+  `required_scripts_evidence`.
+- Presentation: `decision` events need matching `presentation`
+  events; mode `native_picker`, or `plain_fallback` with an
+  explicit `fallback_reason`. Violations fail
+  `presentation_contract`.
+- Failing fixture: `examples/round-log-batched-failing.jsonl`
+  (23 lines, 18 logged queries, 0 executed, typed depth 4,
+  batched timestamps) must fail `check` with exit 2.
 - Summary fields consumers may rely on: `searches`, `median_words`,
   `query_word_counts`, `stuffed_count`, `image_chart_searches`,
   `delegated_searches`, `pages_opened`, `pages_blocked`,
   `snippet_only`, `elapsed_seconds`, `max_depth_reached`,
-  `depth_overrides`, `compliance_floors`, `all_floors_pass`.
+  `depth_overrides`, `compliance_floors`, `all_floors_pass`, plus
+  the execution, depth, batch, script, and presentation fields
+  above.

@@ -4,7 +4,20 @@ SearchUnsearchable, a taxonomy-first search skill for AI agents.
 Versions before public release; dates are when each version was adopted
 in real research rounds.
 
-## 2.3.2 (unreleased)
+## 2.3.3 (unreleased)
+
+- Execution-evidence slice: query events require results count and
+  executed_at or the execution_evidence floor fails (logged versus
+  executed queries in summary); depth computed from category, page,
+  and relation evidence with asserted-above-computed provisional;
+  batch-written log detection (more than 5 queries in 1s, page
+  events within 0.2s); required-scripts evidence with
+  missing_scripts provisional consequence; presentation contract
+  (native picker required, plain fallback named with reason,
+  presentation mode event); failing 23-line batched fixture
+  examples/round-log-batched-failing.jsonl.
+
+## 2.3.2 (2026-12-23)
 
 - Round log schema contract: references/round-log-schema.md fixes
   canonical type query/page/event with kind as subfield and the

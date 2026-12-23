@@ -70,9 +70,21 @@ class BundleComplianceFloorsTest(unittest.TestCase):
                     [sys.executable, str(script), "--file", log, *args],
                     capture_output=True, text=True, check=False)
 
-            self.assertEqual(run("query", "hairline types chart").returncode, 0)
+            self.assertEqual(run(
+                "event", "script", "query_intake gate ran",
+                "--script", "query_intake",
+                "--at", "2026-12-23T12:00:00+00:00").returncode, 0)
+            self.assertEqual(run(
+                "query", "hairline types chart", "--results", "9",
+                "--category", "shape",
+                "--at", "2026-12-23T12:01:00+00:00").returncode, 0)
+            self.assertEqual(run(
+                "event", "script", "extract_page ran",
+                "--script", "extract_page",
+                "--at", "2026-12-23T12:02:00+00:00").returncode, 0)
             self.assertEqual(
-                run("page", "https://example.invalid/chart").returncode, 0)
+                run("page", "https://example.invalid/chart",
+                    "--at", "2026-12-23T12:03:00+00:00").returncode, 0)
             checked = run("check")
             self.assertEqual(checked.returncode, 0, checked.stderr)
             summary = json.loads(checked.stdout)

@@ -1,7 +1,7 @@
 ---
 name: search-unsearchable
 origin: https://github.com/ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable
-version: 2.3.2
+version: 2.3.3
 content_hash: placeholder-filled-at-packaging
 allowed-tools: web search, page opening, image search, bundled scripts
 permissions:
@@ -59,6 +59,25 @@ provisional values entering defaults, tests, or gates = 0. The
 round log summary computes the first two floors and whether a
 depth override was recorded; a floor miss is reported as a defect,
 never rounded into a pass.
+
+## Consumer presentation contract
+
+Every user decision this skill surfaces (depth, provisional
+acceptance, coverage-gate choice, offer-more-depth, mode or budget
+choice) uses the host native picker or wizard card when the host
+supports one: title naming the decision, status or provisional line
+visible above the options, exactly one recommended option,
+trade-off subtitle per option, tap sends the reply, one decision
+per card. Plain numbered text is only the named fallback when the
+host lacks a picker, and the output states that explicitly ("host
+lacks native picker, plain fallback") instead of silently
+degrading. Never make the user copy options and eliminate wrong
+ones by hand. Record each decision and its presentation with
+`round_log.py event decision "..."` and
+`round_log.py event presentation "..." --presentation-mode
+native_picker` (or `plain_fallback --fallback-reason "host lacks
+native picker"`); a plain fallback without the reason fails the
+presentation_contract floor.
 
 Identity stamp: origin, version, and content hash in the
 frontmatter identify this copy. A stale, shadowed, tombstoned, or
@@ -389,9 +408,23 @@ scripts carry the bookkeeping, standard library only:
   provisional knowledge, and this gate is where that rule bites.
 - **Round log capture during the round.** Record events as they
   happen, never reconstructed after:
-  `scripts/round_log.py query "<exact query>"` for every search
-  (`--kind image` or `--kind chart` for visual search,
-  `--delegated` for worker searches) and
+  `scripts/round_log.py query "<exact query>" --results <count>`
+  for every executed search, after it runs, so the event carries
+  execution evidence (`results` count and `executed_at`); a logged
+  query without them is intention, not execution, and fails the
+  execution_evidence floor. `--kind image` or `--kind chart` for
+  visual search, `--delegated` for worker searches, `--category`
+  for the category served. Record every bundled script run with
+  `round_log.py event script "<name> ran" --script <name>`:
+  required scripts (query_intake always, extract_page when pages
+  open, phonetic_orbit for orbit work, axis_pack_check for axis
+  packs or full mode, provisional_ledger for provisional claims)
+  missing from the log land in `missing_scripts` and make the
+  diagnostic provisional. Depth is computed from category, page,
+  and relation evidence (`event category`, `event relation`);
+  an asserted depth above the computed depth is provisional.
+  Batch-written logs (more than 5 queries in 1 second, page events
+  within 0.2 seconds) fail integrity: log as events happen. And
   `scripts/round_log.py page <url>` for every page opened
   (`--status blocked` or `--status snippet` for the failures). The
   log defaults to `./round-log.jsonl`, one timestamped JSON event
@@ -425,7 +458,10 @@ scripts carry the bookkeeping, standard library only:
   go-ahead. If data is unclear or inaccurate, offer a deeper round
   with estimated cost and wait; never silently deepen.
 - Report compliance floors (`round_log.py check` exits 2 on failure; no diagnostic artifact means the round is provisional; `check --summary <file>` recomputes a claimed summary from sequenced, timestamp-ordered events and rejects hand-typed or out-of-order diagnostics): stuffed searched as written = 0, median query words at most 6 with per-query word counts listed, pages
-  opened > 0 or gaps named, provisional entering gates = 0, trigger
+  opened > 0 or gaps named, executed queries equal logged queries,
+  computed depth supports asserted depth, not batch-written,
+  required scripts evidenced with missing named, presentation
+  contract kept, provisional entering gates = 0, trigger
   mode used, protocol lock present or absent with amendments named.
 - State freshness: when the sources date from, and what event or date
   should trigger a re-run. Ranges and classifications age, and a stale
