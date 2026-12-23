@@ -1,6 +1,7 @@
 import pathlib
 import sys
 import unittest
+from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "skills" / "search-unsearchable" / "scripts"))
 from query_intake import intake, validate
@@ -9,31 +10,31 @@ STUFFED = "female hairline shape aesthetics age 40 trichology natural hairline d
 
 
 class IntakeTest(unittest.TestCase):
-    def test_detects_stuffed(self):
+    def test_detects_stuffed(self) -> None:
         self.assertTrue(intake(STUFFED)["stuffed"])
 
-    def test_short_query_not_stuffed(self):
+    def test_short_query_not_stuffed(self) -> None:
         result = intake("hairline types chart")
         self.assertFalse(result["stuffed"])
         self.assertEqual(result["status"], "ok")
 
-    def test_token_coverage_complete(self):
+    def test_token_coverage_complete(self) -> None:
         result = intake(STUFFED)
         self.assertEqual(result["token_coverage"], 1.0)
 
-    def test_dropped_tokens_have_reasons(self):
+    def test_dropped_tokens_have_reasons(self) -> None:
         result = intake("what is the best hairline shape for women over 40 years old today")
         self.assertTrue(result["dropped"])
         self.assertTrue(all(d["reason"] for d in result["dropped"]))
         self.assertEqual(result["token_coverage"], 1.0)
 
-    def test_ambiguous_routes_to_model(self):
+    def test_ambiguous_routes_to_model(self) -> None:
         result = intake(STUFFED, topic="authentic face")
         self.assertEqual(result["status"], "needs_model")
         self.assertIn("model_packet", result)
         self.assertIn("schema", result["model_packet"])
 
-    def test_axes_matching(self):
+    def test_axes_matching(self) -> None:
         result = intake(
             "instamat licence download requirements linux windows gpu ram free",
             axes=["licence", "download", "requirements"],
@@ -41,14 +42,14 @@ class IntakeTest(unittest.TestCase):
         matched = {p["axis"] for p in result["parts"] if p["axis"]}
         self.assertTrue(matched)
 
-    def test_short_queries_for_axis_part(self):
+    def test_short_queries_for_axis_part(self) -> None:
         result = intake("hairline shape")
         queries = result["parts"][0]["short_queries"]
         self.assertIn("hairline shape types chart", queries)
 
 
 class ValidateTest(unittest.TestCase):
-    def good(self):
+    def good(self) -> Any:
         return {
             "original": STUFFED,
             "topic": "authentic face",
@@ -63,22 +64,22 @@ class ValidateTest(unittest.TestCase):
             "dropped": [],
         }
 
-    def test_accepts_good(self):
+    def test_accepts_good(self) -> None:
         self.assertTrue(validate(self.good())["valid"])
 
-    def test_rejects_token_loss(self):
+    def test_rejects_token_loss(self) -> None:
         payload = self.good()
         payload["parts"][0]["tokens"] = ["female", "hairline"]
         result = validate(payload)
         self.assertFalse(result["valid"])
         self.assertTrue(any("lost" in e for e in result["errors"]))
 
-    def test_rejects_too_many_parts(self):
+    def test_rejects_too_many_parts(self) -> None:
         payload = self.good()
         payload["parts"] = payload["parts"] * 2
         self.assertFalse(validate(payload)["valid"])
 
-    def test_rejects_invented_tokens(self):
+    def test_rejects_invented_tokens(self) -> None:
         payload = self.good()
         payload["parts"][0]["text"] = "female hairline quantum"
         result = validate(payload)

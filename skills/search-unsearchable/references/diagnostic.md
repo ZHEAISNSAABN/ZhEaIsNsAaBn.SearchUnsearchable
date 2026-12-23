@@ -7,7 +7,13 @@ counts only, because a single grade hides which failure returned.
 
 ## Fields
 
-- Budget mode and stop rule used.
+- Trigger mode (skip, light, full), budget mode, declared depth
+  with soft-cap warning and go-ahead state, saturation object
+  declared and reached, protocol lock and amendments.
+- Compliance floors, pass or defect each: stuffed searched as
+  written = 0; pages opened > 0 or every failure a named gap;
+  provisional entering defaults, tests, or gates = 0. Round log
+  summary computes the first two and depth override recording.
 - Searches run, root versus delegated.
 - Median query length in words.
 - Stuffed-query count: queries with eight or more keywords.
@@ -52,7 +58,14 @@ blocks the lock.
 
 ## Counting queries mechanically
 
-`scripts/diagnostic.py` in this repository counts a query list file
-(one query per line) and prints JSON with the query count, median
-words per query, and stuffed-query count. Use it so median and stuffed
-counts are counted, not eyeballed.
+Capture the round as it runs with the bundled
+`scripts/round_log.py`: one `query` event per search and one `page`
+event per page opened, blocked, or snippet-only, each timestamped in
+a JSONL log. `round_log.py summary` computes searches, median query
+words, stuffed-query count, pages opened, and elapsed time from the
+recorded timestamps. Counts reconstructed after the round are
+estimates; counts from the log are the diagnostic.
+
+`scripts/diagnostic.py` in this repository still counts a plain query
+list file (one query per line) for rounds recorded that way. Use one
+of them so median and stuffed counts are counted, not eyeballed.

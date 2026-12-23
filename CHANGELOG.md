@@ -6,6 +6,77 @@ in real research rounds.
 
 ## Unreleased (2.3.0-dev)
 
+- Public-readiness fixes 3-5: enforcement floors in bundle
+  (`round_log.py check` exits 2 unless floors pass, verified from
+  the unzipped bundle in tests; README diagnostic-or-provisional
+  rule); security verification (extract_page flags
+  exfiltration_sinks: page-planted markdown images/links,
+  cross-host images, data-carrying query parameters, render
+  do_not_render_live; stdout/stderr never echo environment
+  secrets; injection variants in alt/link/metadata fenced;
+  update lifecycle verify-then-repin in references/security.md);
+  calibration (references/calibration.md label protocol,
+  inter-rater ceiling honestly unknown,
+  docs/calibration-2026-12-23.md sweep record 18/18 detection
+  best floor 0.6, docs/provisional-ledger.json prov-001/002
+  supported and re-dated, prov-003 cleared as user policy).
+
+- Public-readiness fixes 1+2: clean-install evidence run
+  (docs/clean-install-evidence-2026-12-23.md) found and fixed a
+  relative-path failure in extract_page local-file mode;
+  scripts/package_bundle.py builds a deterministic versioned bundle
+  zip with IDENTITY.json stamp (origin, version, content hash) and
+  hash verification for embedding consumers.
+
+- Depth 1-8 gap fixes: soft depth cap (warn once above 4, user
+  go-ahead runs requested depth in one round, `depth_override`
+  event, `--override` in round log); trigger modes skip/light/full
+  with compliance floors computed in round log summary; delegation
+  brief checklist; identity stamp (origin/version/content hash)
+  with distribution, stale-copy, tombstone, and Dev/UAT/Prod
+  semver mapping in references/distribution.md; calibration
+  harness scripts/calibrate.py (repository harness) over labelled
+  examples/golden-intake.json sweeping intake confidence with
+  false pass/fail counts; security verification: injection fencing
+  labels extracted page text untrusted, redirect hops re-validate
+  robots and host, query privacy scrub, write containment to
+  declared .json/.jsonl file types, references/security.md;
+  saturation object declaration (code/meaning/theoretical) and
+  protocol lock amendment log template
+  references/protocol-lock.md.
+
+- Depth parameter: recursion layers 1 to 4, default 2 knowledge
+  and 1 tool/production, saturation stop, per-layer caps,
+  sequential opens, offer-more-depth rule at the coverage gate,
+  depth above 4 under soft cap warning plus recorded user
+  go-ahead (superseded hard refusal, same release).
+  `references/depth.md` with labelled hairline depth 2 replay.
+- Async backbone reporting: immediate notifications at phase
+  boundaries and gap/provisional/blocked/saturation events,
+  recorded as round log events; `round_log.py tail --follow`
+  prints events as appended. Push depends on host runtime.
+- Round log depth field on query/page/event, summary reports
+  max depth reached, events by depth, saturation stops.
+
+- Provisional ledger: bundled `provisional_ledger.py` (standard
+  library only) records every provisional claim with value, source
+  URL, owner, clear condition, and due date in a JSON ledger
+  (default `./provisional-ledger.json`). `due` lists the re-open
+  queue, `clear` marks an entry cleared after its source is
+  re-opened, and `check` is the spend gate: it exits nonzero with a
+  warning listing matching provisional entries before a money
+  decision. Skill frontmatter now declares file_write for the
+  ledger and round log files.
+- Diagnostic capture: bundled `round_log.py` appends timestamped
+  query and page events to JSONL during the round; `summary`
+  computes searches, median query words, stuffed-query count, pages
+  opened, and elapsed time from the recorded timestamps, so the
+  counted diagnostic is computed, not reconstructed.
+- Phase 0 axis packs: `references/axis-packs.md` with tool adoption
+  (licence, hosting, weight, automation and API, pricing), hardware
+  and precision, jurisdiction/language/platform, and appearance
+  packs, each with relations to verify, plus a cross-axis
+  interaction prompt run against the Phase 0 map.
 - Dropped the Crawl4AI rendered layer 2026-12-22 after library,
   home-network server, and real-data comparative trials added no
   accurate facts beyond Trafilatura; home stack removed.
