@@ -254,6 +254,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="comma-separated parent Phase 0 axes")
     parser.add_argument("--topic", help="parent Phase 0 topic")
     parser.add_argument("--validate", help="validate model decomposition JSON")
+    parser.add_argument("--gate", action="store_true",
+                        help="pre-search gate: exit 2 if stuffed, do not search as written")
     args = parser.parse_args(argv)
     if args.validate:
         payload = json.loads(Path(args.validate).read_text(encoding="utf-8"))
@@ -272,6 +274,10 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("give a query, --file, or --validate")
     results = [intake(q, axes=axes, topic=args.topic) for q in queries]
     print(json.dumps(results[0] if len(results) == 1 else results, indent=2))
+    if args.gate and any(r.get("stuffed") for r in results):
+        print("PRE-SEARCH GATE: stuffed query, decompose before searching",
+              file=sys.stderr)
+        return 2
     return 0
 
 

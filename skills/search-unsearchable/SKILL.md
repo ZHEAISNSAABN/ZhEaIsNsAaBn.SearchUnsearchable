@@ -1,7 +1,7 @@
 ---
 name: search-unsearchable
 origin: https://github.com/ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable
-version: 2.3.0
+version: 2.3.1
 content_hash: placeholder-filled-at-packaging
 allowed-tools: web search, page opening, image search, bundled scripts
 permissions:
@@ -422,7 +422,7 @@ scripts carry the bookkeeping, standard library only:
   stops, provisional count per layer, any soft-cap warning and user
   go-ahead. If data is unclear or inaccurate, offer a deeper round
   with estimated cost and wait; never silently deepen.
-- Report compliance floors (`round_log.py check` exits 2 on failure; no diagnostic artifact means the round is provisional): stuffed searched as written = 0, pages
+- Report compliance floors (`round_log.py check` exits 2 on failure; no diagnostic artifact means the round is provisional; `check --summary <file>` recomputes a claimed summary from sequenced, timestamp-ordered events and rejects hand-typed or out-of-order diagnostics): stuffed searched as written = 0, median query words at most 6 with per-query word counts listed, pages
   opened > 0 or gaps named, provisional entering gates = 0, trigger
   mode used, protocol lock present or absent with amendments named.
 - State freshness: when the sources date from, and what event or date
@@ -468,7 +468,10 @@ scripts carry the bookkeeping, standard library only:
 
 Consumer queries arrive stuffed: many keywords, several axes, mixed
 intents. Repair them, never search them as written and never reject
-them. Run `scripts/query_intake.py "<query>"` first, with `--axes`
+them. Pre-search gate: before any host search, run
+`scripts/query_intake.py "<query>" --gate`; exit 2 means stuffed,
+do not search it as written, decompose first. Exit 0 means short
+enough to search. Then run intake proper, with `--axes`
 from the parent Phase 0 map and `--topic` when known. Deterministic
 detection and token accounting come first; every original token lands
 in a part or in `dropped` with a reason, coverage 1.0 or the split is

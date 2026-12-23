@@ -7,6 +7,11 @@ that fit the decision, mark each axis in scope, out of scope with a
 reason, or not applicable with a reason, then add the axes the pack
 does not know about. An axis left blank is an axis nobody searched.
 
+Depth floor: every pack carries at least 4 entries, checked by
+`scripts/axis_pack_check.py` (exit 2 names thin packs). A consumer
+pack below the floor is a named gap, not coverage; expand it or
+record why the domain genuinely has fewer axes before Phase 1.
+
 For every axis in scope, write down before Phase 1: the enumeration
 query that will list its categories, who classifies it, and the
 relations it may have with the other axes. Relations go on the
