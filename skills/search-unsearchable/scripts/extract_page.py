@@ -538,7 +538,8 @@ def extract_url(url, terms=(), force_fallback=False):
 
 def extract_file(path, terms=(), force_fallback=False, source_url=None):
     markup = pathlib.Path(path).read_text(encoding="utf-8", errors="replace")
-    return extract_html(markup, source_url or pathlib.Path(path).as_uri(),
+    return extract_html(markup,
+                        source_url or pathlib.Path(path).resolve().as_uri(),
                         terms, force_fallback=force_fallback)
 
 

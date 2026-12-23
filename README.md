@@ -9,8 +9,7 @@ pages, verifies relations, and ends with a coverage gate and a counted
 diagnostic. If your agent has ever designed from one case while a whole
 classification chart existed, this skill is the fix.
 
-> Status: private pre-release, version 2.2. MIT licensed;
-> public release after maintainer review.
+> Status: public, version 2.3.0-dev on Dev. MIT licensed.
 
 ## The failure it was born from
 
@@ -133,6 +132,26 @@ for visual topics. Platform notes, each under a minute:
 - [Claude Code](adapters/claude-code.md)
 - [Any other agent](adapters/generic-agent.md)
 
+### Install from the distributable bundle
+
+Consumers embedding the skill (for example BrandingMaker) should
+not depend on a live clone. Build or take the versioned bundle:
+
+```bash
+python3 scripts/package_bundle.py --out dist
+python3 scripts/package_bundle.py --verify dist/search-unsearchable-<version>.zip
+```
+
+The zip holds the skill folder, `requirements.txt`, `LICENSE`,
+`NOTICE`, and `IDENTITY.json` (origin, version, content hash). The
+bundled `SKILL.md` frontmatter carries the same hash; verify before
+installing, unzip into your skills directory, then
+`pip install -r requirements.txt` inside it. Preflight for
+embedding consumers: fetch the bundle once, verify the hash, pin
+the version in your own manifest, and treat a missing or mismatched
+stamp as provisional, never silently substitute a web search for
+the skill. Evidence: [clean-install run](docs/clean-install-evidence-2026-12-23.md).
+
 Then ask your agent to research something you will build from, and
 check the output shape: Phase 0 map first, category list before single
 cases, coverage gate and diagnostic at the end. The
@@ -170,6 +189,7 @@ skills/search-unsearchable/
 adapters/                   per-platform install and tool mapping
 examples/                   worked examples
 scripts/diagnostic.py       query-list counter, standard library only
+scripts/package_bundle.py   versioned distributable bundle builder
 tests/                      unit tests for the script
 ```
 
@@ -203,7 +223,7 @@ Details:
 
 ## Version
 
-2.2, 2026-12-21. History in [CHANGELOG.md](CHANGELOG.md).
+2.3.0-dev, 2026-12-23. History in [CHANGELOG.md](CHANGELOG.md).
 
 ## Licence
 

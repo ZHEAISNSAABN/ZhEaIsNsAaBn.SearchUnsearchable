@@ -6,6 +6,13 @@ in real research rounds.
 
 ## Unreleased (2.3.0-dev)
 
+- Public-readiness fixes 1+2: clean-install evidence run
+  (docs/clean-install-evidence-2026-12-23.md) found and fixed a
+  relative-path failure in extract_page local-file mode;
+  scripts/package_bundle.py builds a deterministic versioned bundle
+  zip with IDENTITY.json stamp (origin, version, content hash) and
+  hash verification for embedding consumers.
+
 - Depth 1-8 gap fixes: soft depth cap (warn once above 4, user
   go-ahead runs requested depth in one round, `depth_override`
   event, `--override` in round log); trigger modes skip/light/full
