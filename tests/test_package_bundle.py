@@ -82,6 +82,12 @@ class BundleComplianceFloorsTest(unittest.TestCase):
                 "query", "hairline types chart", "--results", "9",
                 "--category", "shape", "--intake-gate", "passed",
                 "--at", "2026-12-23T12:01:00+00:00").returncode, 0)
+            # Simulate PostToolUse recorder stamping source on query.
+            lines = [json.loads(line) for line in Path(log).read_text().splitlines()]
+            for entry in lines:
+                if entry.get("type") == "query":
+                    entry["source"] = "hook_recorder"
+            Path(log).write_text("\n".join(json.dumps(e) for e in lines) + "\n")
             self.assertEqual(run(
                 "event", "script", "extract_page ran",
                 "--script", "extract_page",

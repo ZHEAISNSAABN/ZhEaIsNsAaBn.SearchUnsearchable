@@ -38,8 +38,8 @@ BATCH_QUERY_WINDOW_SECONDS = 1.0
 BATCH_PAGE_WINDOW_SECONDS = 0.2
 SOFT_CAP_DEPTH = 4
 MEDIAN_WORDS_CEILING = 6
-SKILL_VERSION = "2.3.6"
-PAGE_METHODS = ("extract_page", "host_fetch")
+SKILL_VERSION = "2.3.7"
+PAGE_METHODS = ("extract_page", "host_fetch", "browser_load")
 ENFORCEMENT_MODES = ("none", "hook")
 UNIFORM_SPACING_MIN_GAPS = 5
 UNIFORM_SPACING_MAX_RANGE_SECONDS = 0.25
@@ -336,7 +336,7 @@ def script_evidence(events: list[dict[str, object]],
     # web) are labelled evidence at supported ceiling; extract_page
     # is required only for pages not evidenced by host_fetch.
     if any(page.get("status") == "opened"
-           and str(page.get("method") or "extract_page") != "host_fetch"
+           and str(page.get("method") or "extract_page") not in ("host_fetch", "browser_load")
            for page in pages):
         required.append("extract_page")
     blob = " ".join(
@@ -586,17 +586,25 @@ def summarize(events: list[dict[str, object]]) -> dict[str, object]:
     host_fetch_pages = sum(1 for e in opened_pages
                            if str(e.get("method") or "") == "host_fetch")
     page_method_issues = [
-        f"page {i} method {e.get('method')!r} is not extract_page or host_fetch"
+        f"page {i} method {e.get('method')!r} is not extract_page, host_fetch or browser_load"
         for i, e in enumerate(pages, start=1)
         if e.get("method") and str(e["method"]) not in PAGE_METHODS]
-    page_ceiling = ("supported" if opened_pages
-                    and host_fetch_pages == len(opened_pages) else "verified")
+    browser_load_pages = sum(1 for e in opened_pages
+                             if str(e.get("method") or "") == "browser_load")
+    page_ceiling = ("supported" if opened_pages and
+                    host_fetch_pages + browser_load_pages == len(opened_pages)
+                    else "verified")
     intake_issues = intake_problems(queries)
+    hook_issues = ([f"query {i} typed by model in hook mode; "
+                    "only hook_recorder evidence counts"
+                    for i, q in enumerate(queries, start=1)
+                    if str(q.get("source") or "") != "hook_recorder"]
+                   if enforcement == "hook" else [])
     sections_read, sections_unread, sections_issues = sections_problems(notes)
     evidence_provisional = bool(
         exec_problems or batch or depth_provisional or missing_scripts
         or attest_issues or intake_issues or sections_issues
-        or invocation_issues or page_method_issues
+        or invocation_issues or page_method_issues or hook_issues
         or enforcement == "none"
         or any(n.get("kind") == "provisional" for n in notes))
     audience, human_summary_present, conclusions_status, \
@@ -624,6 +632,7 @@ def summarize(events: list[dict[str, object]]) -> dict[str, object]:
         "invocation_id_evidence": not invocation_issues and bool(events),
         "enforcement_declared": enforcement in ENFORCEMENT_MODES,
         "page_method_labelled": not page_method_issues,
+        "hook_evidence_source": not hook_issues,
     }
     return {
         "all_floors_pass": all(floors.values()) and len(queries) > 0,
@@ -669,6 +678,9 @@ def summarize(events: list[dict[str, object]]) -> dict[str, object]:
         "invocation_problems": invocation_issues,
         "enforcement": enforcement,
         "host_fetch_pages": host_fetch_pages,
+        "browser_load_pages": browser_load_pages,
+        "hook_evidence_problems": hook_issues,
+        "typed_queries": len(hook_issues),
         "page_evidence_ceiling": page_ceiling,
         "page_method_problems": page_method_issues,
         "uniform_spacing_dodge": any(
@@ -794,7 +806,7 @@ def build_parser() -> argparse.ArgumentParser:
                       help="User explicitly approved depth above the soft cap 4.")
     page.add_argument("--method", choices=PAGE_METHODS, default="extract_page",
                       help="How page evidence was obtained: extract_page "
-                           "(default) or host_fetch (host WebFetch/browser; "
+                           "(default), host_fetch (host WebFetch) or browser_load (browser page load; "
                            "supported ceiling, extract_page not required).")
     page.add_argument("--retry-after", type=float, default=0.0,
                       help="Retry-After seconds when blocked (429 recovery).")

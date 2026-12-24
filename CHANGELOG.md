@@ -4,7 +4,11 @@ SearchUnsearchable, a taxonomy-first search skill for AI agents.
 Versions before public release; dates are when each version was adopted
 in real research rounds.
 
-## 2.3.6 (unreleased)
+## 2.3.7 (unreleased)
+
+- Hook slice: PreToolUse query gate, PostToolUse recorder, browser_load, typed rejection hook mode, floors block contract.
+
+## 2.3.6 (released 2026-12-24)
 
 - Enforcement slice: round_log generates one invocation_id per log
   file on first append, inherited by every event, never typed

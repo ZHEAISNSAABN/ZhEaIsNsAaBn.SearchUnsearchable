@@ -182,3 +182,14 @@ hand-typed count cannot hide a stuffed query.
   the execution, depth, batch, script, presentation, attestation,
   intake, sections, audience, invocation, enforcement, and
   page-method fields above.
+
+## Hook evidence (2.3.7)
+
+Page methods: extract_page, host_fetch, browser_load (supported
+ceiling, extract_page not required). Query source hook_recorder
+required in enforcement hook mode; typed queries fail
+hook_evidence_source, summary typed_queries/hook_evidence_problems,
+browser_load_pages. PreToolUse query_gate_hook denies stuffed
+before search; PostToolUse recorder_hook writes counts from tool
+responses. Floors block delivery: all_floors_pass false blocks
+consumer delivery unless failed floors accepted by name on record.

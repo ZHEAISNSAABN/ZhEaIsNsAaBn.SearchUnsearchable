@@ -212,8 +212,15 @@ class EnforcementTests(unittest.TestCase):
         self.temp.cleanup()
 
     def run_cli(self, *args: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run([sys.executable, str(SCRIPT), "--file", self.path, *args],
+        result = subprocess.run([sys.executable, str(SCRIPT), "--file", self.path, *args],
                               capture_output=True, text=True, check=False)
+        if args and args[0] == "query" and Path(self.path).exists():
+            lines = [json.loads(x) for x in Path(self.path).read_text().splitlines()]
+            for entry in lines:
+                if entry.get("type") == "query":
+                    entry["source"] = "hook_recorder"
+            Path(self.path).write_text("\n".join(json.dumps(e) for e in lines) + "\n")
+        return result
 
     def test_word_counts_and_median_ceiling_floor(self) -> None:
         self.run_cli("query", "one two three four five six seven")
@@ -376,7 +383,7 @@ class ExecutionEvidenceTests(unittest.TestCase):
              "at": "2026-12-23T12:00:00+00:00"},
             {"type": "query", "query": "hairline types chart", "kind": "chart",
              "results": 9, "executed_at": "2026-12-23T12:01:00+00:00",
-             "category": "shape", "intake_gate": "passed", "seq": 4, "depth": 1,
+             "category": "shape", "intake_gate": "passed", "source": "hook_recorder", "seq": 4, "depth": 1,
              "at": "2026-12-23T12:01:00+00:00"},
             {"type": "event", "kind": "script", "script": "extract_page",
              "message": "extraction ran", "seq": 5, "depth": 1,
@@ -720,3 +727,52 @@ class InvocationEnforcementTests(unittest.TestCase):
         self.assertFalse(summary["human_summary_present"])
         self.assertTrue(summary["compliance_floors"]["human_conclusion"])
         self.assertTrue(summary["all_floors_pass"])
+
+
+class HookSliceTests(unittest.TestCase):
+    """2.3.7: gate hook, recorder, browser_load, typed rejection."""
+
+    def test_gate_hook_denies_stuffed_allows_short(self) -> None:
+        import subprocess as sp
+        hook = REPO_ROOT / "skills/search-unsearchable/scripts/hooks/query_gate_hook.py"
+        stuffed = json.dumps({"tool_input": {"query": "female hairline shape aesthetics age 40 trichology natural hairline design women"}})
+        short = json.dumps({"tool_input": {"query": "hairline types chart"}})
+        self.assertEqual(sp.run([sys.executable, str(hook)], input=stuffed, capture_output=True, text=True).returncode, 2)
+        self.assertEqual(sp.run([sys.executable, str(hook)], input=short, capture_output=True, text=True).returncode, 0)
+
+    def test_recorder_writes_query_and_browser_load(self) -> None:
+        import os
+        import subprocess as sp
+        hook = REPO_ROOT / "skills/search-unsearchable/scripts/hooks/recorder_hook.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "round-log.jsonl"
+            env = dict(os.environ, SEARCH_UNSEARCHABLE_ROUND_LOG=str(log))
+            payload = json.dumps({"tool_name": "WebSearch", "tool_input": {"query": "hairline types chart"}, "tool_response": {"results": [1, 2, 3]}})
+            sp.run([sys.executable, str(hook)], input=payload, env=env, check=True, text=True)
+            payload = json.dumps({"tool_name": "BrowserOpen", "tool_input": {"url": "https://example.com"}, "tool_response": {}})
+            sp.run([sys.executable, str(hook)], input=payload, env=env, check=True, text=True)
+            events = [json.loads(line) for line in log.read_text().splitlines()]
+            self.assertEqual(events[0]["results"], 3)
+            self.assertEqual(events[0]["source"], "hook_recorder")
+            self.assertEqual(events[1]["method"], "browser_load")
+            self.assertTrue(events[0]["invocation_id"])
+            self.assertEqual(events[0]["invocation_id"], events[1]["invocation_id"])
+
+    def test_typed_query_rejected_hook_mode_browser_load_counts(self) -> None:
+        events = [
+            {"type": "event", "kind": "attestation", "skill_version": "2.3.7-dev",
+             "expected_version": "2.3.7-dev", "audience": "ai_consumer",
+             "enforcement": "hook", "invocation_id": "x", "at": "2026-12-24T10:00:00+00:00", "seq": 1},
+            {"type": "query", "query": "hairline types chart", "words": 3,
+             "results": 5, "executed_at": "2026-12-24T10:00:01+00:00",
+             "intake_gate": "passed", "invocation_id": "x",
+             "at": "2026-12-24T10:00:01+00:00", "seq": 2},
+            {"type": "page", "url": "https://example.com", "status": "opened",
+             "method": "browser_load", "invocation_id": "x",
+             "at": "2026-12-24T10:00:02+00:00", "seq": 3},
+        ]
+        summary = round_log.summarize(events)
+        self.assertFalse(summary["compliance_floors"]["hook_evidence_source"])
+        self.assertEqual(summary["typed_queries"], 1)
+        self.assertEqual(summary["browser_load_pages"], 1)
+        self.assertNotIn("extract_page", summary["required_scripts"])
