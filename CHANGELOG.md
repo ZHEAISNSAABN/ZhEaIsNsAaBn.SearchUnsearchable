@@ -4,7 +4,20 @@ SearchUnsearchable, a taxonomy-first search skill for AI agents.
 Versions before public release; dates are when each version was adopted
 in real research rounds.
 
-## 2.3.5 (unreleased)
+## 2.3.6 (unreleased)
+
+- Enforcement slice: round_log generates one invocation_id per log
+  file on first append, inherited by every event, never typed
+  (logo validator batching key; passing fixture
+  examples/round-log-logo-invocation-passing.jsonl); page method
+  host_fetch counts as labelled page evidence at supported
+  ceiling without requiring extract_page; uniform-spacing dodge
+  detection (five or more near-identical short query gaps) fails
+  not_batch_written; attestation enforcement label none|hook,
+  undeclared fails, none stays provisional; human_summary_opt_out
+  event records an explicit human decline of the Phase 5 summary.
+
+## 2.3.5 (2026-12-23)
 
 - Phase 5 human conclusion: audience mode injected attribute
   (human versus ai_consumer); human rounds end summary-first with

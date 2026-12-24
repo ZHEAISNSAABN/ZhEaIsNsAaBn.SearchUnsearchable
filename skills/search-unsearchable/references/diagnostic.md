@@ -23,8 +23,12 @@ counts only, because a single grade hides which failure returned.
   (human or ai_consumer injected attribute), human rounds ending
   in a Phase 5 human summary with conclusions_status weakest
   label, provisional first line when provisional, next step and
-  owner, evidence layer attached; ai_consumer rounds structured
-  fields only, no picker. Round log summary
+  owner, evidence layer attached, or an explicit recorded
+  human_summary_opt_out; ai_consumer rounds structured
+  fields only, no picker; one generated invocation_id on every
+  event; enforcement declared none or hook, none provisional;
+  page method labelled, host_fetch pages supported ceiling
+  without extract_page; no uniform-spacing sleep dodge. Round log summary
   computes these; any miss makes the diagnostic provisional.
 - Searches run, root versus delegated.
 - Median query length in words.
@@ -75,8 +79,10 @@ Capture the round as it runs with the bundled
 event per page opened, blocked, or snippet-only, each timestamped in
 a JSONL log. `round_log.py summary` computes searches (logged versus executed),
 median query words, stuffed-query count, pages opened, computed
-depth, batch-written state, missing required scripts, presentation
-modes, audience, human_summary_present, conclusions_status, and
+depth, batch-written and uniform-spacing state, missing required
+scripts, presentation modes, audience, human_summary_present,
+human_summary_opt_out, conclusions_status, invocation_id,
+enforcement, host_fetch_pages, page_evidence_ceiling, and
 elapsed time from the recorded timestamps. Any missing
 execution or script evidence, asserted depth above computed depth,
 or batch-written log makes the diagnostic provisional, stated in
