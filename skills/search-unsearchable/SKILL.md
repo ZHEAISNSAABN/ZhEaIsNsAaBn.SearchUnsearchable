@@ -8,6 +8,7 @@ permissions:
   - network
   - file_read
   - file_write
+  - env
 description: SearchUnsearchable, a taxonomy-first search skill for AI agents. Use before researching any topic you will design, build, model, or specify from, especially domains with named types, charts, scales, or classifications. Orients first with a Phase 0 map, enumerates the category system with short queries, deep-searches one category at a time opening pages, verifies relations, and ends with a coverage gate and counted diagnostic so whole classes of options are never missed.
 ---
 
@@ -657,7 +658,10 @@ as PreToolUse on search tools: stuffed queries are denied before
 they execute, never gated after searching. Wire
 `scripts/hooks/recorder_hook.py` as PostToolUse: it writes query
 and page evidence from real tool calls (query, results count,
-invocation_id inherited), source `hook_recorder`. In hook mode
+invocation_id inherited), source `hook_recorder`. The recorder
+reads only the `SEARCH_UNSEARCHABLE_ROUND_LOG` environment variable
+for its log path (declared `env` permission) and appends to that
+file (declared `file_write`); no other environment access. In hook mode
 model-typed query events are rejected by the hook_evidence_source
 floor. Browser page loads record method `browser_load`, supported
 ceiling like host_fetch, extract_page not required. Floors block
