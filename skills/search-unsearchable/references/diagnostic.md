@@ -96,3 +96,14 @@ estimates; counts from the log are the diagnostic.
 `scripts/diagnostic.py` in this repository still counts a plain query
 list file (one query per line) for rounds recorded that way. Use one
 of them so median and stuffed counts are counted, not eyeballed.
+
+## Hook evidence (2.3.7)
+
+Page methods: extract_page, host_fetch, browser_load (supported
+ceiling, extract_page not required). Query source hook_recorder
+required in enforcement hook mode; typed queries fail
+hook_evidence_source, summary typed_queries/hook_evidence_problems,
+browser_load_pages. PreToolUse query_gate_hook denies stuffed
+before search; PostToolUse recorder_hook writes counts from tool
+responses. Floors block delivery: all_floors_pass false blocks
+consumer delivery unless failed floors accepted by name on record.

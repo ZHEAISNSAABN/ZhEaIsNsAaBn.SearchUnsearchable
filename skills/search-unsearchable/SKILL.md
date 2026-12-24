@@ -1,7 +1,7 @@
 ---
 name: search-unsearchable
 origin: https://github.com/ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable
-version: 2.3.6
+version: 2.3.7
 content_hash: placeholder-filled-at-packaging
 allowed-tools: web search, page opening, image search, bundled scripts
 permissions:
@@ -649,3 +649,19 @@ evidence with source URLs; whether an occupant kills, penalizes, or
 does not matter is the consumer's judgment, never the search's.
 Golden case: Erraseal exact-clean, orbit occupied by AeraSeal and
 Eraseal: exact-only search must never report clean.
+
+## Hook enforcement (2.3.7)
+
+Where the host supports hooks, wire `scripts/hooks/query_gate_hook.py`
+as PreToolUse on search tools: stuffed queries are denied before
+they execute, never gated after searching. Wire
+`scripts/hooks/recorder_hook.py` as PostToolUse: it writes query
+and page evidence from real tool calls (query, results count,
+invocation_id inherited), source `hook_recorder`. In hook mode
+model-typed query events are rejected by the hook_evidence_source
+floor. Browser page loads record method `browser_load`, supported
+ceiling like host_fetch, extract_page not required. Floors block
+contract: a consumer must not deliver (naming pick, logo sheet,
+final answer) while `all_floors_pass` is false, unless each failed
+floor is accepted by name on record. Host without hooks:
+enforcement none, provisional.
