@@ -71,7 +71,7 @@ class BundleComplianceFloorsTest(unittest.TestCase):
                     capture_output=True, text=True, check=False)
 
             run("event", "attestation", "loaded", "--skill-version", "2.3.4",
-                "--expected-version", "2.3.4", "--audience", "human", "--at", "2026-12-23T11:58:00+00:00")
+                "--expected-version", "2.3.4", "--audience", "human", "--enforcement", "hook", "--at", "2026-12-23T11:58:00+00:00")
             run("event", "sections_read", "core", "--sections", "trigger_modes,presentation_contract,phase_0,phase_1,phase_2,phase_3,phase_4,phase_5,provisional_ledger,merged_intake_extraction",
                 "--at", "2026-12-23T11:59:00+00:00")
             self.assertEqual(run(

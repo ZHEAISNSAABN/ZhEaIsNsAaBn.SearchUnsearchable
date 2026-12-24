@@ -225,7 +225,7 @@ class EnforcementTests(unittest.TestCase):
 
     def test_seq_assigned_and_integrity_passes(self) -> None:
         self.run_cli("event", "attestation", "loaded skill",
-                     "--skill-version", "2.3.4", "--expected-version", "2.3.4", "--audience", "human",
+                     "--skill-version", "2.3.4", "--expected-version", "2.3.4", "--audience", "human", "--enforcement", "hook",
                      "--at", "2026-12-23T11:58:00+00:00")
         self.run_cli("event", "sections_read", "core sections",
                      "--sections", "trigger_modes,presentation_contract,phase_0,phase_1,phase_2,phase_3,phase_4,phase_5,provisional_ledger,merged_intake_extraction",
@@ -269,7 +269,7 @@ class EnforcementTests(unittest.TestCase):
 
     def test_claimed_summary_mismatch_rejected_match_passes(self) -> None:
         self.run_cli("event", "attestation", "loaded skill",
-                     "--skill-version", "2.3.4", "--expected-version", "2.3.4", "--audience", "human",
+                     "--skill-version", "2.3.4", "--expected-version", "2.3.4", "--audience", "human", "--enforcement", "hook",
                      "--at", "2026-12-23T11:58:00+00:00")
         self.run_cli("event", "sections_read", "core sections",
                      "--sections", "trigger_modes,presentation_contract,phase_0,phase_1,phase_2,phase_3,phase_4,phase_5,provisional_ledger,merged_intake_extraction",
@@ -362,9 +362,10 @@ class ExecutionEvidenceTests(unittest.TestCase):
     """2.3.3: log must evidence execution, not intention."""
 
     def evidenced_events(self) -> list[dict[str, object]]:
-        return [
+        events: list[dict[str, object]] = [
             {"type": "event", "kind": "attestation", "skill_version": "2.3.4",
              "expected_version": "2.3.4", "audience": "human",
+             "enforcement": "hook",
              "message": "loaded", "seq": 1,
              "depth": 1, "at": "2026-12-23T11:58:00+00:00"},
             {"type": "event", "kind": "sections_read",
@@ -388,6 +389,9 @@ class ExecutionEvidenceTests(unittest.TestCase):
              "conclusions_status": "verified", "next_step": "user decides",
              "seq": 7, "depth": 1, "at": "2026-12-23T12:04:00+00:00"},
         ]
+        for event in events:
+            event["invocation_id"] = "inv-test-1"
+        return events
 
     def test_evidenced_round_passes(self) -> None:
         summary = round_log.summarize(self.evidenced_events())
@@ -457,8 +461,10 @@ class ExecutionEvidenceTests(unittest.TestCase):
     def test_presentation_contract_modes(self) -> None:
         events = [*self.evidenced_events(),
             {"type": "event", "kind": "decision", "message": "depth choice",
+             "invocation_id": "inv-test-1",
              "seq": 8, "depth": 1, "at": "2026-12-23T12:05:00+00:00"},
             {"type": "event", "kind": "presentation",
+             "invocation_id": "inv-test-1",
              "presentation_mode": "plain_fallback", "message": "depth choice",
              "seq": 9, "depth": 1, "at": "2026-12-23T12:06:00+00:00"}]
         summary = round_log.summarize(events)
@@ -553,6 +559,7 @@ class HumanConclusionTests(unittest.TestCase):
     def test_provisional_must_be_first_line_and_status(self) -> None:
         events = self.base("human")
         events.append({"type": "event", "kind": "provisional",
+                       "invocation_id": "inv-test-1",
                        "message": "price unverified", "seq": 8, "depth": 1,
                        "at": "2026-12-23T12:05:00+00:00"})
         summary = round_log.summarize(events)
@@ -567,6 +574,7 @@ class HumanConclusionTests(unittest.TestCase):
         events = [e for e in self.base("ai_consumer")
                   if e.get("kind") != "human_summary"]
         events.append({"type": "event", "kind": "decision",
+                       "invocation_id": "inv-test-1",
                        "message": "depth=2 injected", "seq": 8, "depth": 1,
                        "at": "2026-12-23T12:05:00+00:00"})
         summary = round_log.summarize(events)
@@ -576,6 +584,7 @@ class HumanConclusionTests(unittest.TestCase):
         self.assertTrue(summary["compliance_floors"]["presentation_contract"])
         self.assertTrue(summary["all_floors_pass"])
         events.append({"type": "event", "kind": "presentation",
+                       "invocation_id": "inv-test-1",
                        "presentation_mode": "native_picker",
                        "message": "depth choice", "seq": 9, "depth": 1,
                        "at": "2026-12-23T12:06:00+00:00"})
@@ -588,3 +597,126 @@ class HumanConclusionTests(unittest.TestCase):
         summary = round_log.summarize(events)
         self.assertEqual(summary["audience"], "")
         self.assertFalse(summary["compliance_floors"]["human_conclusion"])
+
+
+class InvocationEnforcementTests(unittest.TestCase):
+    """2.3.6: invocation_id, host_fetch, spacing dodge, enforcement, opt-out."""
+
+    def base(self) -> list[dict[str, object]]:
+        return ExecutionEvidenceTests().evidenced_events()
+
+    def test_cli_generates_one_invocation_id_per_log(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "round.jsonl")
+            for args in (("event", "note", "start"),
+                         ("query", "hairline types chart", "--results", "9",
+                          "--intake-gate", "passed"),
+                         ("page", "https://example.invalid/a",
+                          "--method", "host_fetch")):
+                completed = subprocess.run(
+                    [sys.executable, str(SCRIPT), "--file", path, *args],
+                    capture_output=True, text=True, check=False)
+                self.assertEqual(completed.returncode, 0, completed.stderr)
+            events = [json.loads(line)
+                      for line in Path(path).read_text().splitlines()]
+            ids = {event["invocation_id"] for event in events}
+            self.assertEqual(len(ids), 1)
+            self.assertTrue(all(ids))
+            self.assertEqual(events[-1]["method"], "host_fetch")
+
+    def test_missing_or_mixed_invocation_id_fails_floor(self) -> None:
+        events = self.base()
+        del events[3]["invocation_id"]
+        summary = round_log.summarize(events)
+        self.assertFalse(
+            summary["compliance_floors"]["invocation_id_evidence"])
+        events = self.base()
+        events[3]["invocation_id"] = "inv-other"
+        summary = round_log.summarize(events)
+        self.assertEqual(len(summary["invocation_ids"]), 2)
+        self.assertFalse(summary["all_floors_pass"])
+
+    def test_logo_invocation_fixture_passes_batching_check(self) -> None:
+        fixture = (REPO_ROOT / "examples"
+                   / "round-log-logo-invocation-passing.jsonl")
+        events = round_log.read_events(fixture)
+        queries = [e for e in events if e.get("type") == "query"]
+        self.assertTrue(queries)
+        self.assertTrue(all(e.get("invocation_id") for e in queries))
+        self.assertEqual(len({e["invocation_id"] for e in events}), 1)
+        summary = round_log.summarize(events)
+        self.assertTrue(
+            summary["compliance_floors"]["invocation_id_evidence"])
+        self.assertNotIn("extract_page", summary["required_scripts"])
+        self.assertEqual(summary["page_evidence_ceiling"], "supported")
+        completed = subprocess.run(
+            [sys.executable, str(SCRIPT), "--file", str(fixture), "check"],
+            capture_output=True, text=True, check=False)
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+
+    def test_host_fetch_supported_ceiling_not_verified(self) -> None:
+        events = [e for e in self.base() if e.get("script") != "extract_page"]
+        for event in events:
+            if event.get("type") == "page":
+                event["method"] = "host_fetch"
+        summary = round_log.summarize(events)
+        self.assertNotIn("extract_page", summary["required_scripts"])
+        self.assertEqual(summary["host_fetch_pages"], 1)
+        self.assertEqual(summary["page_evidence_ceiling"], "supported")
+        # Verified conclusions over host_fetch-only pages fail.
+        self.assertFalse(summary["compliance_floors"]["human_conclusion"])
+        for event in events:
+            if event.get("kind") == "human_summary":
+                event["conclusions_status"] = "supported"
+                event["message"] = "Supported: shape taxonomy found."
+        summary = round_log.summarize(events)
+        self.assertTrue(summary["all_floors_pass"])
+
+    def test_uniform_spacing_dodge_flagged(self) -> None:
+        events = [
+            {"type": "query", "query": f"name types {i}", "kind": "text",
+             "results": 3, "intake_gate": "passed",
+             "executed_at": f"2026-12-24T12:00:{2 * i:02d}+00:00",
+             "invocation_id": "inv-test-1",
+             "seq": i + 1, "depth": 1,
+             "at": f"2026-12-24T12:00:{2 * i:02d}+00:00"}
+            for i in range(6)
+        ]
+        summary = round_log.summarize(events)
+        self.assertTrue(summary["uniform_spacing_dodge"])
+        self.assertTrue(summary["batch_written"])
+        self.assertFalse(summary["compliance_floors"]["not_batch_written"])
+
+    def test_enforcement_none_provisional_undeclared_fails(self) -> None:
+        events = self.base()
+        events[0]["enforcement"] = "none"
+        for event in events:
+            if event.get("kind") == "human_summary":
+                event["conclusions_status"] = "provisional"
+                event["message"] = "Provisional: shape taxonomy found."
+        summary = round_log.summarize(events)
+        self.assertEqual(summary["enforcement"], "none")
+        self.assertTrue(
+            summary["compliance_floors"]["enforcement_declared"])
+        self.assertEqual(summary["diagnostic_status"], "provisional")
+        del events[0]["enforcement"]
+        summary = round_log.summarize(events)
+        self.assertFalse(
+            summary["compliance_floors"]["enforcement_declared"])
+        self.assertFalse(summary["all_floors_pass"])
+
+    def test_human_summary_opt_out_recorded_passes(self) -> None:
+        events = [e for e in self.base()
+                  if e.get("kind") != "human_summary"]
+        summary = round_log.summarize(events)
+        self.assertFalse(summary["compliance_floors"]["human_conclusion"])
+        events.append(
+            {"type": "event", "kind": "human_summary_opt_out",
+             "message": "human declined summary, full results only",
+             "invocation_id": "inv-test-1",
+             "seq": 8, "depth": 1, "at": "2026-12-23T12:05:00+00:00"})
+        summary = round_log.summarize(events)
+        self.assertTrue(summary["human_summary_opt_out"])
+        self.assertFalse(summary["human_summary_present"])
+        self.assertTrue(summary["compliance_floors"]["human_conclusion"])
+        self.assertTrue(summary["all_floors_pass"])
