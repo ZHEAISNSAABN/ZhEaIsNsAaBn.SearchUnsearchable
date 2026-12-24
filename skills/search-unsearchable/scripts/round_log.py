@@ -17,6 +17,7 @@ import json
 import statistics
 import sys
 import time
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -27,7 +28,8 @@ PAGE_STATUSES = ("opened", "blocked", "snippet")
 EVENT_KINDS = ("phase", "gap", "provisional", "blocked", "saturation",
                "depth_offer", "depth_override", "note", "category",
                "relation", "script", "decision", "presentation",
-               "attestation", "sections_read", "audience", "human_summary")
+               "attestation", "sections_read", "audience", "human_summary",
+               "human_summary_opt_out")
 PRESENTATION_MODES = ("native_picker", "plain_fallback")
 AUDIENCES = ("human", "ai_consumer")
 CONCLUSION_STATUSES = ("verified", "supported", "provisional")
@@ -36,7 +38,12 @@ BATCH_QUERY_WINDOW_SECONDS = 1.0
 BATCH_PAGE_WINDOW_SECONDS = 0.2
 SOFT_CAP_DEPTH = 4
 MEDIAN_WORDS_CEILING = 6
-SKILL_VERSION = "2.3.5"
+SKILL_VERSION = "2.3.6"
+PAGE_METHODS = ("extract_page", "host_fetch")
+ENFORCEMENT_MODES = ("none", "hook")
+UNIFORM_SPACING_MIN_GAPS = 5
+UNIFORM_SPACING_MAX_RANGE_SECONDS = 0.25
+UNIFORM_SPACING_MAX_CV = 0.06
 CORE_SECTIONS = ("trigger_modes", "presentation_contract", "phase_0",
                  "phase_1", "phase_2", "phase_3", "phase_4", "phase_5",
                  "provisional_ledger", "merged_intake_extraction")
@@ -116,8 +123,17 @@ def append_event(path: Path, event: dict[str, object]) -> dict[str, object]:
     if path.suffix != ".jsonl":
         raise RoundLogError(f"round log path must end .jsonl, got {path}")
     event = normalize_event(event)
+    existing = read_events(path)
+    # invocation_id is generated per log file, never typed: the first
+    # append mints it, every later event inherits it, and any caller-
+    # supplied value is overwritten. Consumers (logo validator) key
+    # batching checks on it, so it must be one id for the whole round.
+    invocation_id = next(
+        (str(e["invocation_id"]) for e in existing if e.get("invocation_id")),
+        str(uuid.uuid4()))
+    event = {**event, "invocation_id": invocation_id}
     if "seq" not in event:
-        event = {**event, "seq": len(read_events(path)) + 1}
+        event = {**event, "seq": len(existing) + 1}
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
         with path.open("a", encoding="utf-8") as handle:
@@ -212,7 +228,47 @@ def batch_problems(events: list[dict[str, object]]) -> list[str]:
                 f"(sequential opens need more than "
                 f"{BATCH_PAGE_WINDOW_SECONDS}s)")
             break
+    problems.extend(uniform_spacing_problems(query_stamps))
     return problems
+
+
+def uniform_spacing_problems(stamps: list[datetime]) -> list[str]:
+    """Flag sleep-paced typing that dodges the batch window.
+
+    Five or more consecutive query gaps of near-identical length
+    (range within 0.25s, coefficient of variation under 6%) at a
+    short mean interval is a script sleeping between typed log
+    lines, not sequential host searches, whose latency varies.
+    """
+    gaps = [(stamps[i + 1] - stamps[i]).total_seconds()
+            for i in range(len(stamps) - 1)]
+    for start in range(len(gaps) - UNIFORM_SPACING_MIN_GAPS + 1):
+        window = gaps[start:start + UNIFORM_SPACING_MIN_GAPS]
+        mean = statistics.fmean(window)
+        if not 0.3 < mean <= 5.0:
+            continue
+        if max(window) - min(window) > UNIFORM_SPACING_MAX_RANGE_SECONDS:
+            continue
+        if statistics.pstdev(window) / mean > UNIFORM_SPACING_MAX_CV:
+            continue
+        return [
+            f"uniform_spacing_dodge: {len(window) + 1} queries spaced "
+            f"uniformly ~{mean:.2f}s apart (sleep-paced log writing, "
+            "not sequential host search)"]
+    return []
+
+
+def invocation_problems(events: list[dict[str, object]]) -> tuple[str, list[str], list[str]]:
+    """One generated invocation_id on every event of the round."""
+    ids = sorted({str(e["invocation_id"]) for e in events
+                  if e.get("invocation_id")})
+    problems: list[str] = []
+    missing = sum(1 for e in events if not e.get("invocation_id"))
+    if missing:
+        problems.append(f"{missing} events missing invocation_id")
+    if len(ids) > 1:
+        problems.append(f"multiple invocation_id values in one log: {ids}")
+    return (ids[0] if len(ids) == 1 else ""), ids, problems
 
 
 def _is_count(value: object) -> bool:
@@ -276,7 +332,12 @@ def script_evidence(events: list[dict[str, object]],
     required: list[str] = []
     if queries:
         required.extend(["query_intake", "round_log"])
-    if any(page.get("status") == "opened" for page in pages):
+    # Host-fetched pages (host WebFetch/browser, shell has no open
+    # web) are labelled evidence at supported ceiling; extract_page
+    # is required only for pages not evidenced by host_fetch.
+    if any(page.get("status") == "opened"
+           and str(page.get("method") or "extract_page") != "host_fetch"
+           for page in pages):
         required.append("extract_page")
     blob = " ".join(
         str(event.get(field, ""))
@@ -339,7 +400,8 @@ def presentation_problems(notes: list[dict[str, object]],
 
 
 def audience_problems(notes: list[dict[str, object]],
-                      provisional: bool) -> tuple[str, bool, str, list[str]]:
+                      provisional: bool,
+                      page_ceiling: str = "verified") -> tuple[str, bool, str, bool, list[str]]:
     """Phase 5 audience mode and human conclusion evidence.
 
     Audience is an injected attribute, declared before the round on an
@@ -359,19 +421,22 @@ def audience_problems(notes: list[dict[str, object]],
             audience = raw
     summaries = [n for n in notes if n.get("kind") == "human_summary"]
     present = bool(summaries)
+    # Explicit human opt-out: the human declined the summary layer.
+    # Silence is not opt-out; a recorded event is.
+    opt_out = any(n.get("kind") == "human_summary_opt_out" for n in notes)
     status = str(summaries[-1].get("conclusions_status") or "") if present else ""
     problems: list[str] = []
     if audience not in AUDIENCES:
         problems.append(
             f"audience {audience!r} not declared as human or ai_consumer "
             "(injected attribute on attestation or audience event)")
-        return audience, present, status, problems
+        return audience, present, status, opt_out, problems
     if audience == "human":
-        if not present:
+        if not present and not opt_out:
             problems.append(
                 "human audience without human_summary event: Phase 5 "
                 "conclusions first, evidence layer attached")
-        else:
+        elif present:
             note = summaries[-1]
             if status not in CONCLUSION_STATUSES:
                 problems.append(
@@ -389,7 +454,11 @@ def audience_problems(notes: list[dict[str, object]],
                 problems.append(
                     "provisional conclusions must say provisional in "
                     "the first line of the human summary")
-    return audience, present, status, problems
+            if page_ceiling == "supported" and status == "verified":
+                problems.append(
+                    "page evidence is host_fetch only (supported at "
+                    "best) but conclusions_status is verified")
+    return audience, present, status, opt_out, problems
 
 
 def _version_tuple(value: object) -> tuple[int, ...] | None:
@@ -401,7 +470,7 @@ def _version_tuple(value: object) -> tuple[int, ...] | None:
     return tuple(int(part) for part in parts)
 
 
-def attestation_problems(notes: list[dict[str, object]]) -> tuple[str, str, bool, list[str]]:
+def attestation_problems(notes: list[dict[str, object]]) -> tuple[str, str, bool, str, list[str]]:
     """Skill version attested at round start; stale is provisional.
 
     The attestation event records the version actually loaded and
@@ -411,19 +480,28 @@ def attestation_problems(notes: list[dict[str, object]]) -> tuple[str, str, bool
     """
     events = [n for n in notes if n.get("kind") == "attestation"]
     if not events:
-        return "", SKILL_VERSION, False, ["missing skill version attestation event"]
+        return "", SKILL_VERSION, False, "", ["missing skill version attestation event"]
     note = events[-1]
     loaded = str(note.get("skill_version") or note.get("version") or "")
     expected = str(note.get("expected_version") or SKILL_VERSION)
     loaded_tuple, expected_tuple = _version_tuple(loaded), _version_tuple(expected)
+    enforcement = str(note.get("enforcement") or "").strip().lower()
     if loaded_tuple is None:
-        return loaded, expected, False, [f"attested skill_version {loaded!r} unparseable"]
+        return loaded, expected, False, enforcement, [f"attested skill_version {loaded!r} unparseable"]
     if expected_tuple is None:
-        return loaded, expected, False, [f"expected_version {expected!r} unparseable"]
+        return loaded, expected, False, enforcement, [f"expected_version {expected!r} unparseable"]
     width = max(len(loaded_tuple), len(expected_tuple))
     stale = (loaded_tuple + (0,) * width)[:width] < (expected_tuple + (0,) * width)[:width]
     problems = [f"skill version {loaded} stale below expected {expected}"] if stale else []
-    return loaded, expected, stale, problems
+    # Enforcement label: hook means a host hook recorded/blocked tool
+    # calls outside the model; none means evidence is model-typed and
+    # the round stays provisional however clean it looks. Undeclared
+    # is a defect, never silently assumed either way.
+    if enforcement not in ENFORCEMENT_MODES:
+        problems.append(
+            f"enforcement {enforcement!r} not declared as none or hook "
+            "on attestation event")
+    return loaded, expected, stale, enforcement, problems
 
 
 def intake_problems(queries: list[dict[str, object]]) -> list[str]:
@@ -502,15 +580,28 @@ def summarize(events: list[dict[str, object]]) -> dict[str, object]:
     depth_provisional = asserted_depth > evidence_depth
     required_scripts, evidenced_scripts, missing_scripts = script_evidence(
         events, queries, pages, notes)
-    attested_version, expected_version, version_stale, attest_issues = attestation_problems(notes)
+    attested_version, expected_version, version_stale, enforcement, attest_issues = attestation_problems(notes)
+    invocation_id, invocation_ids, invocation_issues = invocation_problems(events)
+    opened_pages = [e for e in pages if e.get("status") == "opened"]
+    host_fetch_pages = sum(1 for e in opened_pages
+                           if str(e.get("method") or "") == "host_fetch")
+    page_method_issues = [
+        f"page {i} method {e.get('method')!r} is not extract_page or host_fetch"
+        for i, e in enumerate(pages, start=1)
+        if e.get("method") and str(e["method"]) not in PAGE_METHODS]
+    page_ceiling = ("supported" if opened_pages
+                    and host_fetch_pages == len(opened_pages) else "verified")
     intake_issues = intake_problems(queries)
     sections_read, sections_unread, sections_issues = sections_problems(notes)
     evidence_provisional = bool(
         exec_problems or batch or depth_provisional or missing_scripts
         or attest_issues or intake_issues or sections_issues
+        or invocation_issues or page_method_issues
+        or enforcement == "none"
         or any(n.get("kind") == "provisional" for n in notes))
-    audience, human_summary_present, conclusions_status, audience_issues = \
-        audience_problems(notes, evidence_provisional)
+    audience, human_summary_present, conclusions_status, \
+        human_summary_opt_out, audience_issues = audience_problems(
+            notes, evidence_provisional, page_ceiling)
     presentation_modes, presentation_issues = presentation_problems(notes, audience)
     provisional = bool(evidence_provisional or presentation_issues
                        or audience_issues)
@@ -530,6 +621,9 @@ def summarize(events: list[dict[str, object]]) -> dict[str, object]:
         "intake_gate_evidence": not intake_issues and bool(queries),
         "core_sections_read": not sections_issues,
         "human_conclusion": not audience_issues,
+        "invocation_id_evidence": not invocation_issues and bool(events),
+        "enforcement_declared": enforcement in ENFORCEMENT_MODES,
+        "page_method_labelled": not page_method_issues,
     }
     return {
         "all_floors_pass": all(floors.values()) and len(queries) > 0,
@@ -570,7 +664,17 @@ def summarize(events: list[dict[str, object]]) -> dict[str, object]:
         "presentation_modes": presentation_modes,
         "presentation_problems": presentation_issues,
         "audience": audience,
+        "invocation_id": invocation_id,
+        "invocation_ids": invocation_ids,
+        "invocation_problems": invocation_issues,
+        "enforcement": enforcement,
+        "host_fetch_pages": host_fetch_pages,
+        "page_evidence_ceiling": page_ceiling,
+        "page_method_problems": page_method_issues,
+        "uniform_spacing_dodge": any(
+            problem.startswith("uniform_spacing_dodge") for problem in batch),
         "human_summary_present": human_summary_present,
+        "human_summary_opt_out": human_summary_opt_out,
         "conclusions_status": conclusions_status,
         "audience_problems": audience_issues,
         "median_words": median,
@@ -688,6 +792,10 @@ def build_parser() -> argparse.ArgumentParser:
     page.add_argument("--depth", type=int, default=1, help="Recursion layer, default 1; above 4 needs --override.")
     page.add_argument("--override", action="store_true",
                       help="User explicitly approved depth above the soft cap 4.")
+    page.add_argument("--method", choices=PAGE_METHODS, default="extract_page",
+                      help="How page evidence was obtained: extract_page "
+                           "(default) or host_fetch (host WebFetch/browser; "
+                           "supported ceiling, extract_page not required).")
     page.add_argument("--retry-after", type=float, default=0.0,
                       help="Retry-After seconds when blocked (429 recovery).")
     page.add_argument("--at", default="", help="Event timestamp override (ISO 8601).")
@@ -709,6 +817,10 @@ def build_parser() -> argparse.ArgumentParser:
                        help="How a decision was presented to the user.")
     event.add_argument("--skill-version", default="",
                        help="Loaded skill version for an attestation event.")
+    event.add_argument("--enforcement", choices=ENFORCEMENT_MODES, default="",
+                       help="Attestation enforcement label: hook when a "
+                            "host hook records/blocks tool calls, none "
+                            "when evidence is model-typed (provisional).")
     event.add_argument("--expected-version", default="",
                        help="Expected latest version for an attestation event.")
     event.add_argument("--sections", default="",
@@ -772,6 +884,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "page":
             event = {"type": "page", "url": args.url, "status": args.status,
+                     "method": args.method,
                      "retry_after": args.retry_after,
                      "depth": check_depth(args.depth, args.override), "at": _timestamp(args)}
             print(json.dumps(append_event(path, event), ensure_ascii=False))
@@ -783,6 +896,7 @@ def main(argv: list[str] | None = None) -> int:
                      "presentation_mode": args.presentation_mode or "",
                      "fallback_reason": args.fallback_reason,
                      "skill_version": args.skill_version,
+                     "enforcement": args.enforcement,
                      "expected_version": args.expected_version,
                      "sections": [s.strip() for s in args.sections.split(",") if s.strip()],
                      "audience": args.audience,
