@@ -4,7 +4,28 @@ SearchUnsearchable, a taxonomy-first search skill for AI agents.
 Versions before public release; dates are when each version was adopted
 in real research rounds.
 
-## 2.3.6 (unreleased)
+## 2.3.8 (released 2026-12-26)
+
+- Fix slice from depth-8/10 consumer rounds: computed depth scales
+  past 4 (depth N needs N categories, N pages, N-2 relations);
+  asserted depth above 4 passes with recorded depth_override and
+  scaled evidence, fails provisional without it; depth-8/10
+  fixtures both ways. Branch logs inherit parent attestation,
+  sections, presentation, and audience via --parent-log or a
+  parent_log field; branch alone named provisional. Vocabulary
+  orbit documented as changed-words expansion and no longer
+  demands phonetic_orbit, which is name work only. Page/query CLI
+  flag errors fail loud before writing; log_as_you_go.py wrapper
+  stamps branch evidence at execution time, no backdating, hook
+  recorder preferred where the host supports hooks. README visitor
+  explanation: one-sentence problem, Mermaid how-it-works and
+  depth-tree diagrams, before/after example, diagnostic example.
+
+## 2.3.7 (unreleased)
+
+- Hook slice: PreToolUse query gate, PostToolUse recorder, browser_load, typed rejection hook mode, floors block contract.
+
+## 2.3.6 (released 2026-12-24)
 
 - Enforcement slice: round_log generates one invocation_id per log
   file on first append, inherited by every event, never typed

@@ -1,13 +1,14 @@
 ---
 name: search-unsearchable
 origin: https://github.com/ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable
-version: 2.3.6
+version: 2.3.8
 content_hash: placeholder-filled-at-packaging
 allowed-tools: web search, page opening, image search, bundled scripts
 permissions:
   - network
   - file_read
   - file_write
+  - env
 description: SearchUnsearchable, a taxonomy-first search skill for AI agents. Use before researching any topic you will design, build, model, or specify from, especially domains with named types, charts, scales, or classifications. Orients first with a Phase 0 map, enumerates the category system with short queries, deep-searches one category at a time opening pages, verifies relations, and ends with a coverage gate and counted diagnostic so whole classes of options are never missed.
 ---
 
@@ -637,6 +638,20 @@ coverage gate, where relations are verified and the round log summary
 feeds the counted diagnostic. Full contract and replay evidence:
 `references/intake.md` and `references/extraction.md`.
 
+## Vocabulary orbit expansion
+
+When a round saturates but the topic may hide under different
+words, run a vocabulary orbit: same topic, changed words. Synonyms,
+neighbouring job titles, local-language terms, and the words the
+other side uses (for example sponsorship searched as relocation,
+visa support, work permit, and employer-sponsored). Record a
+`vocabulary_orbit` event naming the word sets tried. Changed words
+find what changed depth cannot: in a sponsorship round the orbit
+found companies the first vocabulary missed and killed a stale
+lead whose wording no longer matched. Vocabulary orbit is not name
+work and never requires `phonetic_orbit.py`; that script is only
+for phonetic/name collision search below.
+
 ## Phonetic orbit expansion
 
 Exact search finding nothing does not prove absence: the same sound may
@@ -649,3 +664,42 @@ evidence with source URLs; whether an occupant kills, penalizes, or
 does not matter is the consumer's judgment, never the search's.
 Golden case: Erraseal exact-clean, orbit occupied by AeraSeal and
 Eraseal: exact-only search must never report clean.
+
+## Branch logs and parent inheritance (2.3.8)
+
+Delegated branch workers keep their own round log for queries,
+pages, depth, and script evidence, and inherit parent-level events
+(attestation, sections_read, presentation, audience, human
+summary) by reference: record `parent_log` on branch events or
+check with `round_log.py check --parent-log <parent.jsonl>`. A
+branch log alone, without parent events or a parent reference, is
+provisional and says so in `parent_log_problems`. Branch workers
+log as they go through the recorder hook where the host supports
+hooks, else `scripts/log_as_you_go.py`, which stamps events at
+execution time with no backdating flag and fails loud on unknown
+flags before writing anything. Batch-writing a branch log after
+searching fails `not_batch_written`, uniform sleep-paced spacing
+included. Computed depth scales past the soft cap: depth N needs
+N categories, N opened pages, and N-2 verified relations (depth 8:
+8/8/6, depth 10: 10/10/8), and asserted depth above 4 passes only
+with a recorded `depth_override`; without the override it stays
+provisional however much evidence exists.
+
+## Hook enforcement (2.3.7)
+
+Where the host supports hooks, wire `scripts/hooks/query_gate_hook.py`
+as PreToolUse on search tools: stuffed queries are denied before
+they execute, never gated after searching. Wire
+`scripts/hooks/recorder_hook.py` as PostToolUse: it writes query
+and page evidence from real tool calls (query, results count,
+invocation_id inherited), source `hook_recorder`. The recorder
+reads only the `SEARCH_UNSEARCHABLE_ROUND_LOG` environment variable
+for its log path (declared `env` permission) and appends to that
+file (declared `file_write`); no other environment access. In hook mode
+model-typed query events are rejected by the hook_evidence_source
+floor. Browser page loads record method `browser_load`, supported
+ceiling like host_fetch, extract_page not required. Floors block
+contract: a consumer must not deliver (naming pick, logo sheet,
+final answer) while `all_floors_pass` is false, unless each failed
+floor is accepted by name on record. Host without hooks:
+enforcement none, provisional.

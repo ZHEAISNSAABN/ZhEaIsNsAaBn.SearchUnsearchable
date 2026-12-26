@@ -96,3 +96,28 @@ estimates; counts from the log are the diagnostic.
 `scripts/diagnostic.py` in this repository still counts a plain query
 list file (one query per line) for rounds recorded that way. Use one
 of them so median and stuffed counts are counted, not eyeballed.
+
+## Depth, branch, and orbit floors (2.3.8)
+
+Computed depth scales past the soft cap (depth N: N categories,
+N opened pages, N-2 relations); asserted depth above 4 needs the
+recorded `depth_override` plus scaled evidence, else provisional.
+Branch diagnostics inherit parent attestation, sections,
+presentation, and audience via `--parent-log`; branch alone is
+named provisional in `parent_log_problems`. Vocabulary orbit
+(changed words, same topic) is recorded as a `vocabulary_orbit`
+event and does not require `phonetic_orbit`; phonetic orbit is
+name-collision work only. Batch-written branch logs, uniform
+spacing included, fail `not_batch_written`; record through the
+recorder hook or `log_as_you_go.py` as events happen.
+
+## Hook evidence (2.3.7)
+
+Page methods: extract_page, host_fetch, browser_load (supported
+ceiling, extract_page not required). Query source hook_recorder
+required in enforcement hook mode; typed queries fail
+hook_evidence_source, summary typed_queries/hook_evidence_problems,
+browser_load_pages. PreToolUse query_gate_hook denies stuffed
+before search; PostToolUse recorder_hook writes counts from tool
+responses. Floors block delivery: all_floors_pass false blocks
+consumer delivery unless failed floors accepted by name on record.

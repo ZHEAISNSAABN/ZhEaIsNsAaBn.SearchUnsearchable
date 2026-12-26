@@ -29,7 +29,7 @@ EVENT_KINDS = ("phase", "gap", "provisional", "blocked", "saturation",
                "depth_offer", "depth_override", "note", "category",
                "relation", "script", "decision", "presentation",
                "attestation", "sections_read", "audience", "human_summary",
-               "human_summary_opt_out")
+               "human_summary_opt_out", "vocabulary_orbit", "parent_log")
 PRESENTATION_MODES = ("native_picker", "plain_fallback")
 AUDIENCES = ("human", "ai_consumer")
 CONCLUSION_STATUSES = ("verified", "supported", "provisional")
@@ -38,8 +38,8 @@ BATCH_QUERY_WINDOW_SECONDS = 1.0
 BATCH_PAGE_WINDOW_SECONDS = 0.2
 SOFT_CAP_DEPTH = 4
 MEDIAN_WORDS_CEILING = 6
-SKILL_VERSION = "2.3.6"
-PAGE_METHODS = ("extract_page", "host_fetch")
+SKILL_VERSION = "2.3.8"
+PAGE_METHODS = ("extract_page", "host_fetch", "browser_load")
 ENFORCEMENT_MODES = ("none", "hook")
 UNIFORM_SPACING_MIN_GAPS = 5
 UNIFORM_SPACING_MAX_RANGE_SECONDS = 0.25
@@ -297,25 +297,37 @@ def execution_problems(queries: list[dict[str, object]]) -> list[str]:
     return problems
 
 
+def depth_thresholds(depth: int) -> tuple[int, int, int]:
+    """Scaled (categories, pages, relations) evidence for a depth.
+
+    Depth 2 needs 2 categories + 2 pages; each deeper layer adds one
+    category, one opened page, and one verified relation, with no
+    cap at 4: depth 8 needs 8/8/6, depth 10 needs 10/10/8.
+    """
+    if depth < 2:
+        return (0, 0, 0)
+    return (depth, depth, depth - 2)
+
+
 def computed_depth(executed_queries: int, categories: int,
                    pages_opened: int, relations: int) -> int:
     """Depth supported by evidence, never by a typed depth field.
 
     Layer 1 needs executed search or an opened page. Deeper layers
-    need widening category evidence, opened pages, and verified
-    relations: 2 categories + 2 pages for depth 2, 3 + 3 + 1
-    relation for depth 3, 4 + 4 + 2 relations for depth 4.
+    scale without a cap (see depth_thresholds), so an approved
+    depth-8 or depth-10 round can pass on evidence instead of
+    structurally failing at 4.
     """
     if not executed_queries and not pages_opened:
         return 0
     depth = 1
-    if categories >= 2 and pages_opened >= 2:
-        depth = 2
-    if categories >= 3 and pages_opened >= 3 and relations >= 1:
-        depth = 3
-    if categories >= 4 and pages_opened >= 4 and relations >= 2:
-        depth = 4
-    return depth
+    while True:
+        need_categories, need_pages, need_relations = depth_thresholds(depth + 1)
+        if (categories >= need_categories and pages_opened >= need_pages
+                and relations >= need_relations):
+            depth += 1
+        else:
+            return depth
 
 
 def script_evidence(events: list[dict[str, object]],
@@ -336,14 +348,20 @@ def script_evidence(events: list[dict[str, object]],
     # web) are labelled evidence at supported ceiling; extract_page
     # is required only for pages not evidenced by host_fetch.
     if any(page.get("status") == "opened"
-           and str(page.get("method") or "extract_page") != "host_fetch"
+           and str(page.get("method") or "extract_page") not in ("host_fetch", "browser_load")
            for page in pages):
         required.append("extract_page")
     blob = " ".join(
         str(event.get(field, ""))
         for event in events for field in ("message", "category", "query")
     ).lower()
-    if "orbit" in blob or "phonetic" in blob:
+    # Phonetic orbit is name work only. Vocabulary orbit (changed
+    # words for the same topic) is a different expansion and must
+    # not demand the phonetic script.
+    name_blob = blob.replace("vocabulary orbit", "").replace(
+        "vocabulary_orbit", "")
+    if ("phonetic" in name_blob or "name orbit" in name_blob
+            or "brand orbit" in name_blob or "handle orbit" in name_blob):
         required.append("phonetic_orbit")
     if "axis pack" in blob or "axis_pack" in blob or "mode full" in blob:
         required.append("axis_pack_check")
@@ -538,9 +556,10 @@ def sections_problems(notes: list[dict[str, object]]) -> tuple[list[str], list[s
 
 
 def verify_claimed_summary(events: list[dict[str, object]],
-                           claimed: dict[str, object]) -> list[str]:
+                           claimed: dict[str, object],
+                           parent_events: list[dict[str, object]] | None = None) -> list[str]:
     """Recompute from events; a claimed summary must agree field by field."""
-    actual = summarize(events)
+    actual = summarize(events, parent_events)
     problems = [f"claimed {key}={claimed[key]!r} recomputed {actual[key]!r}"
                 for key in claimed if key in actual and claimed[key] != actual[key]]
     if not events and claimed.get("searches"):
@@ -548,9 +567,24 @@ def verify_claimed_summary(events: list[dict[str, object]],
     return problems
 
 
-def summarize(events: list[dict[str, object]]) -> dict[str, object]:
-    """Compute the counted diagnostic fields from recorded events."""
+PARENT_INHERITED_KINDS = ("attestation", "sections_read", "presentation",
+                          "decision", "audience", "human_summary",
+                          "human_summary_opt_out")
+
+
+def summarize(events: list[dict[str, object]],
+              parent_events: list[dict[str, object]] | None = None) -> dict[str, object]:
+    """Compute the counted diagnostic fields from recorded events.
+
+    Branch logs may inherit parent-level events (attestation,
+    sections read, presentation, audience, human summary) from a
+    parent log instead of duplicating them; branch queries, pages,
+    depth, and script evidence are never inherited.
+    """
     events = [normalize_event(e) for e in events]
+    parent_notes = [normalize_event(e) for e in (parent_events or [])
+                    if normalize_event(e).get("type") == "event"
+                    and normalize_event(e).get("kind") in PARENT_INHERITED_KINDS]
     queries = [e for e in events if e.get("type") == "query"]
     pages = [e for e in events if e.get("type") == "page"]
     word_counts = [words if isinstance((words := e.get("words")), int)
@@ -562,6 +596,8 @@ def summarize(events: list[dict[str, object]]) -> dict[str, object]:
     for depth in depths:
         by_depth[str(depth)] = by_depth.get(str(depth), 0) + 1
     notes = [e for e in events if e.get("type") == "event"]
+    inherited_notes = notes + [n for n in parent_notes
+                               if n.get("kind") not in {x.get("kind") for x in notes}]
     stuffed = sum(1 for count in word_counts if count >= STUFFED_MIN_WORDS)
     opened = sum(1 for e in pages if e.get("status") == "opened")
     gaps_named = sum(1 for e in pages if e.get("status") in ("blocked", "snippet")) + sum(
@@ -577,32 +613,50 @@ def summarize(events: list[dict[str, object]]) -> dict[str, object]:
     relations = sum(1 for e in notes if e.get("kind") == "relation")
     asserted_depth = max(depths) if depths else 0
     evidence_depth = computed_depth(executed, len(categories), opened, relations)
-    depth_provisional = asserted_depth > evidence_depth
+    depth_override_missing = asserted_depth > SOFT_CAP_DEPTH and overrides == 0
+    depth_provisional = asserted_depth > evidence_depth or depth_override_missing
     required_scripts, evidenced_scripts, missing_scripts = script_evidence(
         events, queries, pages, notes)
-    attested_version, expected_version, version_stale, enforcement, attest_issues = attestation_problems(notes)
+    attested_version, expected_version, version_stale, enforcement, attest_issues = attestation_problems(inherited_notes)
     invocation_id, invocation_ids, invocation_issues = invocation_problems(events)
     opened_pages = [e for e in pages if e.get("status") == "opened"]
     host_fetch_pages = sum(1 for e in opened_pages
                            if str(e.get("method") or "") == "host_fetch")
     page_method_issues = [
-        f"page {i} method {e.get('method')!r} is not extract_page or host_fetch"
+        f"page {i} method {e.get('method')!r} is not extract_page, host_fetch or browser_load"
         for i, e in enumerate(pages, start=1)
         if e.get("method") and str(e["method"]) not in PAGE_METHODS]
-    page_ceiling = ("supported" if opened_pages
-                    and host_fetch_pages == len(opened_pages) else "verified")
+    browser_load_pages = sum(1 for e in opened_pages
+                             if str(e.get("method") or "") == "browser_load")
+    page_ceiling = ("supported" if opened_pages and
+                    host_fetch_pages + browser_load_pages == len(opened_pages)
+                    else "verified")
     intake_issues = intake_problems(queries)
-    sections_read, sections_unread, sections_issues = sections_problems(notes)
+    hook_issues = ([f"query {i} typed by model in hook mode; "
+                    "only hook_recorder evidence counts"
+                    for i, q in enumerate(queries, start=1)
+                    if str(q.get("source") or "") != "hook_recorder"]
+                   if enforcement == "hook" else [])
+    sections_read, sections_unread, sections_issues = sections_problems(inherited_notes)
     evidence_provisional = bool(
         exec_problems or batch or depth_provisional or missing_scripts
         or attest_issues or intake_issues or sections_issues
-        or invocation_issues or page_method_issues
+        or invocation_issues or page_method_issues or hook_issues
         or enforcement == "none"
         or any(n.get("kind") == "provisional" for n in notes))
     audience, human_summary_present, conclusions_status, \
         human_summary_opt_out, audience_issues = audience_problems(
-            notes, evidence_provisional, page_ceiling)
-    presentation_modes, presentation_issues = presentation_problems(notes, audience)
+            inherited_notes, evidence_provisional, page_ceiling)
+    presentation_modes, presentation_issues = presentation_problems(inherited_notes, audience)
+    parent_log_refs = sorted({str(e["parent_log"]) for e in events
+                              if str(e.get("parent_log") or "").strip()})
+    parent_problems: list[str] = []
+    if parent_events is None and (attest_issues or sections_issues):
+        parent_problems.append(
+            "branch log missing parent-level events "
+            "(attestation/sections_read/presentation): pass "
+            "--parent-log <parent.jsonl> or record them in this log; "
+            "branch alone is provisional")
     provisional = bool(evidence_provisional or presentation_issues
                        or audience_issues)
     floors = {
@@ -624,6 +678,7 @@ def summarize(events: list[dict[str, object]]) -> dict[str, object]:
         "invocation_id_evidence": not invocation_issues and bool(events),
         "enforcement_declared": enforcement in ENFORCEMENT_MODES,
         "page_method_labelled": not page_method_issues,
+        "hook_evidence_source": not hook_issues,
     }
     return {
         "all_floors_pass": all(floors.values()) and len(queries) > 0,
@@ -642,6 +697,11 @@ def summarize(events: list[dict[str, object]]) -> dict[str, object]:
         "asserted_depth": asserted_depth,
         "computed_depth": evidence_depth,
         "depth_provisional": depth_provisional,
+        "depth_override_missing": depth_override_missing,
+        "depth_thresholds_asserted": list(depth_thresholds(asserted_depth)),
+        "parent_log_refs": parent_log_refs,
+        "parent_events_inherited": len(parent_notes),
+        "parent_log_problems": parent_problems,
         "categories_found": categories,
         "relations_verified": relations,
         "batch_written": bool(batch),
@@ -669,6 +729,9 @@ def summarize(events: list[dict[str, object]]) -> dict[str, object]:
         "invocation_problems": invocation_issues,
         "enforcement": enforcement,
         "host_fetch_pages": host_fetch_pages,
+        "browser_load_pages": browser_load_pages,
+        "hook_evidence_problems": hook_issues,
+        "typed_queries": len(hook_issues),
         "page_evidence_ceiling": page_ceiling,
         "page_method_problems": page_method_issues,
         "uniform_spacing_dodge": any(
@@ -794,7 +857,7 @@ def build_parser() -> argparse.ArgumentParser:
                       help="User explicitly approved depth above the soft cap 4.")
     page.add_argument("--method", choices=PAGE_METHODS, default="extract_page",
                       help="How page evidence was obtained: extract_page "
-                           "(default) or host_fetch (host WebFetch/browser; "
+                           "(default), host_fetch (host WebFetch) or browser_load (browser page load; "
                            "supported ceiling, extract_page not required).")
     page.add_argument("--retry-after", type=float, default=0.0,
                       help="Retry-After seconds when blocked (429 recovery).")
@@ -835,6 +898,9 @@ def build_parser() -> argparse.ArgumentParser:
                        help="Weakest conclusion label on human_summary.")
     event.add_argument("--next-step", default="",
                        help="Next step and owner on human_summary.")
+    event.add_argument("--parent-log", default="",
+                       help="Parent round log this branch inherits "
+                            "attestation/sections/presentation from.")
     event.add_argument("--at", default="", help="Event timestamp override (ISO 8601).")
 
     tail = subparsers.add_parser("tail", help="Print recent events; --follow prints new ones as appended.")
@@ -846,12 +912,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     summary = subparsers.add_parser("summary", help="Print the counted diagnostic as JSON.")
     _add_file_argument(summary)
+    summary.add_argument("--parent-log", default="",
+                         help="Parent log to inherit attestation, "
+                              "sections, presentation, audience from.")
 
     check = subparsers.add_parser(
         "check", help="Exit 2 unless every compliance floor passes.")
     _add_file_argument(check)
     check.add_argument("--summary", default="",
                        help="Claimed summary JSON file to verify against events.")
+    check.add_argument("--parent-log", default="",
+                       help="Parent log to inherit attestation, "
+                            "sections, presentation, audience from.")
 
     return parser
 
@@ -902,6 +974,7 @@ def main(argv: list[str] | None = None) -> int:
                      "audience": args.audience,
                      "conclusions_status": args.conclusions_status,
                      "next_step": args.next_step,
+                     "parent_log": args.parent_log,
                      "depth": check_depth(args.depth, args.override),
                      "at": _timestamp(args)}
             print(json.dumps(append_event(path, event), ensure_ascii=False))
@@ -911,13 +984,26 @@ def main(argv: list[str] | None = None) -> int:
                         interval=args.interval, timeout=args.timeout)
             return 0
         events = read_events(path)
-        result = summarize(events)
+        parent_ref = getattr(args, "parent_log", "") or next(
+            (str(e["parent_log"]) for e in events
+             if str(e.get("parent_log") or "").strip()), "")
+        parent_events = None
+        if parent_ref:
+            parent_path = Path(parent_ref)
+            if not parent_path.is_absolute() and not parent_path.exists():
+                parent_path = path.parent / parent_ref
+            if not parent_path.exists():
+                raise RoundLogError(
+                    f"parent log {parent_ref} not found; branch log "
+                    "cannot inherit attestation/sections/presentation")
+            parent_events = read_events(parent_path)
+        result = summarize(events, parent_events)
         print(json.dumps(result, indent=2))
         if args.command == "check" and args.summary:
             claimed = json.loads(Path(args.summary).read_text(encoding="utf-8"))
             if not isinstance(claimed, dict):
                 raise RoundLogError("claimed summary must be a JSON object")
-            problems = verify_claimed_summary(events, claimed)
+            problems = verify_claimed_summary(events, claimed, parent_events)
             if problems:
                 print("SUMMARY INTEGRITY FAILED: " + "; ".join(problems),
                       file=sys.stderr)

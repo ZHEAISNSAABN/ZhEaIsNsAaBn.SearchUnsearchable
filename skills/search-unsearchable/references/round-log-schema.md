@@ -22,7 +22,7 @@ nobody invents their own field names. A real fixture lives at
 | --- | --- |
 | `query` | `text` (default), `image`, `chart` |
 | `page` | no kind; outcome is `status` |
-| `event` | `phase`, `gap`, `provisional`, `blocked`, `saturation`, `depth_offer`, `depth_override`, `note`, `category`, `relation`, `script`, `decision`, `presentation`, `attestation`, `sections_read`, `audience`, `human_summary`, `human_summary_opt_out` |
+| `event` | `phase`, `gap`, `provisional`, `blocked`, `saturation`, `depth_offer`, `depth_override`, `note`, `category`, `relation`, `script`, `decision`, `presentation`, `attestation`, `sections_read`, `audience`, `human_summary`, `human_summary_opt_out`, `vocabulary_orbit`, `parent_log` |
 
 ## Fields
 
@@ -103,10 +103,15 @@ hand-typed count cannot hide a stuffed query.
   `execution_evidence` floor. A log of intended searches passes
   nothing.
 - Computed depth: `computed_depth` derives from category, page,
-  and relation evidence (depth 2 needs 2 categories and 2 opened
-  pages, depth 3 adds a third of each and 1 relation, depth 4
-  needs 4, 4, and 2). `asserted_depth` above it sets
+  and relation evidence with thresholds that scale past the soft
+  cap: depth N needs N categories, N opened pages, and N-2
+  verified relations (depth 8: 8/8/6, depth 10: 10/10/8).
+  `asserted_depth` above computed depth, or above 4 without a
+  recorded `depth_override` event (`depth_override_missing`), sets
   `depth_provisional` and fails `computed_depth_evidence`.
+  Fixtures: `examples/round-log-depth8-override-passing.jsonl`,
+  `round-log-depth10-override-passing.jsonl`, and the matching
+  no-override failing pair.
 - Batch-written detection: more than 5 query events within 1
   second, or page events within 0.2 seconds, sets `batch_written`,
   lands in `integrity_problems`, and fails `not_batch_written`.
@@ -127,7 +132,9 @@ hand-typed count cannot hide a stuffed query.
   ceiling, summary `host_fetch_pages`, `page_evidence_ceiling`,
   and verified conclusions over host_fetch-only pages fail
   `human_conclusion`), phonetic_orbit
-  for orbit work, axis_pack_check for axis packs or full mode,
+  for phonetic/name orbit work only (a `vocabulary_orbit` event,
+  changed words for the same topic, never requires it),
+  axis_pack_check for axis packs or full mode,
   provisional_ledger for provisional claims) versus
   `evidenced_scripts` from `script` events; `missing_scripts`
   makes `diagnostic_status` provisional and fails
@@ -182,3 +189,32 @@ hand-typed count cannot hide a stuffed query.
   the execution, depth, batch, script, presentation, attestation,
   intake, sections, audience, invocation, enforcement, and
   page-method fields above.
+
+## Branch logs, parent inheritance, log-as-you-go (2.3.8)
+
+Branch (delegated worker) logs carry their own queries, pages,
+depth, and script evidence. Parent-level events (attestation,
+sections_read, presentation, decision, audience, human_summary,
+human_summary_opt_out) are inherited by reference:
+`round_log.py summary|check --parent-log <parent.jsonl>`, or a
+`parent_log` field on branch events naming the parent file
+(resolved relative to the branch log). Summary fields:
+`parent_log_refs`, `parent_events_inherited`, `parent_log_problems`.
+A branch alone without those events is provisional and names the
+missing parent reference; a named parent file that does not exist
+fails loud, exit 1. Unknown CLI flags fail loud before any event
+is written (argparse strict), so a mistyped page flag drops no
+evidence silently. Branch workers record through the recorder
+hook where available, else `scripts/log_as_you_go.py`: current-time
+stamps only, no `--at` backdating, execution evidence required.
+
+## Hook evidence (2.3.7)
+
+Page methods: extract_page, host_fetch, browser_load (supported
+ceiling, extract_page not required). Query source hook_recorder
+required in enforcement hook mode; typed queries fail
+hook_evidence_source, summary typed_queries/hook_evidence_problems,
+browser_load_pages. PreToolUse query_gate_hook denies stuffed
+before search; PostToolUse recorder_hook writes counts from tool
+responses. Floors block delivery: all_floors_pass false blocks
+consumer delivery unless failed floors accepted by name on record.
