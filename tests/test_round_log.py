@@ -776,3 +776,135 @@ class HookSliceTests(unittest.TestCase):
         self.assertEqual(summary["typed_queries"], 1)
         self.assertEqual(summary["browser_load_pages"], 1)
         self.assertNotIn("extract_page", summary["required_scripts"])
+
+
+class FixSlice238Tests(unittest.TestCase):
+    """2.3.8: scaled depth, parent log, vocabulary orbit, strict CLI."""
+
+    def test_computed_depth_scales_beyond_four(self) -> None:
+        self.assertEqual(round_log.depth_thresholds(8), (8, 8, 6))
+        self.assertEqual(round_log.depth_thresholds(10), (10, 10, 8))
+        self.assertEqual(round_log.computed_depth(8, 8, 8, 6), 8)
+        self.assertEqual(round_log.computed_depth(10, 10, 10, 8), 10)
+        self.assertEqual(round_log.computed_depth(10, 10, 10, 7), 9)
+
+    def test_depth_fixtures_override_pass_without_fail(self) -> None:
+        for depth in (8, 10):
+            passing = (REPO_ROOT / "examples"
+                       / f"round-log-depth{depth}-override-passing.jsonl")
+            summary = round_log.summarize(round_log.read_events(passing))
+            self.assertEqual(summary["computed_depth"], depth)
+            self.assertFalse(summary["depth_provisional"])
+            self.assertTrue(summary["all_floors_pass"])
+            failing = (REPO_ROOT / "examples"
+                       / f"round-log-depth{depth}-no-override-failing.jsonl")
+            summary = round_log.summarize(round_log.read_events(failing))
+            self.assertEqual(summary["computed_depth"], depth)
+            self.assertTrue(summary["depth_override_missing"])
+            self.assertTrue(summary["depth_provisional"])
+            self.assertFalse(
+                summary["compliance_floors"]["computed_depth_evidence"])
+            completed = subprocess.run(
+                [sys.executable, str(SCRIPT), "--file", str(failing),
+                 "check"], capture_output=True, text=True, check=False)
+            self.assertEqual(completed.returncode, 2)
+
+    def test_branch_inherits_parent_events(self) -> None:
+        parent = ExecutionEvidenceTests().evidenced_events()
+        branch = [dict(e) for e in parent
+                  if e.get("kind") not in ("attestation", "sections_read",
+                                           "human_summary")]
+        alone = round_log.summarize(branch)
+        self.assertFalse(alone["compliance_floors"]["skill_version_attestation"])
+        self.assertTrue(alone["parent_log_problems"])
+        self.assertEqual(alone["diagnostic_status"], "provisional")
+        with_parent = round_log.summarize(branch, parent)
+        self.assertTrue(
+            with_parent["compliance_floors"]["skill_version_attestation"])
+        self.assertTrue(with_parent["compliance_floors"]["core_sections_read"])
+        self.assertTrue(with_parent["compliance_floors"]["human_conclusion"])
+        self.assertGreater(with_parent["parent_events_inherited"], 0)
+
+    def test_parent_log_cli_reference(self) -> None:
+        parent = ExecutionEvidenceTests().evidenced_events()
+        branch = [dict(e) for e in parent
+                  if e.get("kind") not in ("attestation", "sections_read",
+                                           "human_summary")]
+        with tempfile.TemporaryDirectory() as tmp:
+            parent_path = Path(tmp) / "parent.jsonl"
+            branch_path = Path(tmp) / "branch.jsonl"
+            parent_path.write_text(
+                "\n".join(json.dumps(e) for e in parent) + "\n")
+            branch_path.write_text(
+                "\n".join(json.dumps(e) for e in branch) + "\n")
+            completed = subprocess.run(
+                [sys.executable, str(SCRIPT), "--file", str(branch_path),
+                 "check", "--parent-log", str(parent_path)],
+                capture_output=True, text=True, check=False)
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            missing = subprocess.run(
+                [sys.executable, str(SCRIPT), "--file", str(branch_path),
+                 "check", "--parent-log", str(Path(tmp) / "nope.jsonl")],
+                capture_output=True, text=True, check=False)
+            self.assertEqual(missing.returncode, 1)
+            self.assertIn("parent log", missing.stderr)
+
+    def test_vocabulary_orbit_does_not_require_phonetic(self) -> None:
+        events = ExecutionEvidenceTests().evidenced_events()
+        events[3]["category"] = "vocabulary orbit sponsorship"
+        events.append(
+            {"type": "event", "kind": "vocabulary_orbit",
+             "message": "vocabulary orbit: changed words, same topic",
+             "invocation_id": "inv-test-1", "seq": 8, "depth": 1,
+             "at": "2026-12-23T12:05:00+00:00"})
+        summary = round_log.summarize(events)
+        self.assertNotIn("phonetic_orbit", summary["required_scripts"])
+        events[3]["category"] = "name orbit collision"
+        summary = round_log.summarize(events)
+        self.assertIn("phonetic_orbit", summary["required_scripts"])
+
+    def test_wrong_page_flag_fails_loud_no_event_written(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "round.jsonl"
+            completed = subprocess.run(
+                [sys.executable, str(SCRIPT), "--file", str(log), "page",
+                 "https://example.invalid/a", "--bogus-flag"],
+                capture_output=True, text=True, check=False)
+            self.assertNotEqual(completed.returncode, 0)
+            self.assertIn("bogus-flag", completed.stderr)
+            self.assertFalse(log.exists())
+
+    def test_log_as_you_go_wrapper_strict_and_now_stamped(self) -> None:
+        wrapper = (REPO_ROOT / "skills/search-unsearchable/scripts"
+                   / "log_as_you_go.py")
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "round.jsonl"
+            bad = subprocess.run(
+                [sys.executable, str(wrapper), "--file", str(log), "page",
+                 "https://example.invalid/a", "--at", "2020-01-01"],
+                capture_output=True, text=True, check=False)
+            self.assertNotEqual(bad.returncode, 0)
+            self.assertFalse(log.exists())
+            good = subprocess.run(
+                [sys.executable, str(wrapper), "--file", str(log), "query",
+                 "sponsorship types chart", "--results", "7",
+                 "--category", "sponsorship"],
+                capture_output=True, text=True, check=False)
+            self.assertEqual(good.returncode, 0, good.stderr)
+            event = json.loads(log.read_text().splitlines()[0])
+            self.assertEqual(event["source"], "log_as_you_go")
+            self.assertEqual(event["results"], 7)
+            self.assertEqual(event["executed_at"], event["at"])
+
+    def test_uniform_timestamps_still_fail(self) -> None:
+        events = [
+            {"type": "query", "query": f"topic types {i}", "kind": "text",
+             "results": 3, "intake_gate": "passed", "seq": i + 1,
+             "depth": 1, "invocation_id": "x",
+             "executed_at": f"2026-12-26T10:00:{i:02d}+00:00",
+             "at": f"2026-12-26T10:00:{i:02d}+00:00"}
+            for i in range(7)
+        ]
+        summary = round_log.summarize(events)
+        self.assertTrue(summary["batch_written"])
+        self.assertFalse(summary["compliance_floors"]["not_batch_written"])
