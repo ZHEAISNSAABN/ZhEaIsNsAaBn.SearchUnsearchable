@@ -1,15 +1,70 @@
 # SearchUnsearchable
 
-**A taxonomy-first search skill for AI agents.**
+**Your AI agent searches one stuffed query and misses whole
+categories of the topic; SearchUnsearchable maps the categories
+first, searches each one, opens the pages, and proves coverage.**
 
-SearchUnsearchable stops an agent from missing whole categories of a
-topic. It orients before searching, enumerates the category system
-with short queries, deep-searches one category at a time opening
-pages, verifies relations, and ends with a coverage gate and a counted
-diagnostic. If your agent has ever designed from one case while a whole
-classification chart existed, this skill is the fix.
+A taxonomy-first search skill for AI agents. It orients before
+searching, enumerates the category system with short queries,
+deep-searches one category at a time opening pages, verifies
+relations between categories, and ends with a coverage gate and a
+counted diagnostic. If your agent has ever designed from one case
+while a whole classification chart existed, this skill is the fix.
 
-> Status: public, version 2.3.0. MIT licensed.
+> Status: public, MIT licensed. Version 2.3.8;
+> install it from the marketplace below.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Stuffed query<br/>or broad command] --> B[Intake gate<br/>decompose, never search as written]
+    B --> C[Phase 0 map<br/>decision, vocabulary, relations]
+    C --> D[Categorize<br/>'X types chart' short queries]
+    D --> E[Deep search per category<br/>open pages, not snippets]
+    E --> F[Verify relations<br/>confirmed, refuted, nuanced]
+    F --> G{Coverage gate<br/>found vs covered vs left out}
+    G -- gap or new system --> D
+    G -- covered --> H[Human conclusion<br/>or AI structured fields]
+    H --> I[Counted diagnostic<br/>floors pass or provisional]
+```
+
+Breadth first at the top, depth first inside each branch,
+relations checked across branches. It is a graph, not a plain tree:
+
+```mermaid
+flowchart TD
+    R[Topic root] --> C1[Category A]
+    R --> C2[Category B]
+    R --> C3[Category C]
+    C1 --> A1[Depth 2: subcategories]
+    A1 --> A2[Depth 3-4: evidence, relations]
+    A2 --> A3[Depth 5-8: only with user go-ahead]
+    A3 --> S1[Saturation leaf: no new types, stop]
+    C2 --> B1[Depth 2: subcategories]
+    B1 --> S2[Saturation leaf: stop]
+    C3 --> D1[Depth 2: subcategories]
+    A2 -. relation verified .-> B1
+    B1 -. relation verified .-> D1
+```
+
+Depth is recursion layers per branch: default 2 for knowledge
+research, soft cap 4. Above 4 the skill warns once, and only the
+user go-ahead runs deeper (8, 10) in one round, recorded as a
+`depth_override`. Saturation stops a branch honestly: when a layer
+adds no new named types, the branch is a leaf, whatever depth was
+approved. A vocabulary orbit (same topic, changed words) often
+finds more than another depth layer.
+
+## Before and after
+
+| | Normal agent search | SearchUnsearchable |
+| --- | --- | --- |
+| Query | `natural female hairline characteristics temporal points widow peak baby hairs density research` | `hairline types chart` |
+| Result | Clinic pages about one case, no taxonomy | Full 12-type hairline taxonomy, first page |
+| Pages opened | 0 of 57 searches, snippet synthesis | Pages opened per category, extraction fenced |
+| Misses | Found by a human sending charts by hand | Named at the coverage gate, or provisional |
+
 
 ## The failure it was born from
 
@@ -185,6 +240,22 @@ summary, or label every claim from the round provisional. Five
 consumer runs once claimed this skill while never executing it;
 this rule is the mechanical answer.
 
+Example diagnostic summary (trimmed):
+
+```json
+{
+  "searches": 18, "median_words": 3, "stuffed_count": 0,
+  "pages_opened": 12, "asserted_depth": 4, "computed_depth": 4,
+  "categories_found": ["shape", "height", "maturity", "density"],
+  "relations_verified": 3, "batch_written": false,
+  "missing_scripts": [], "diagnostic_status": "evidenced",
+  "all_floors_pass": true
+}
+```
+
+A round that cannot show this shape, or shows a failed floor, is
+labelled provisional in its first line, never rounded into a pass.
+
 Every round ends with the same counted fields, so rounds and versions
 stay comparable: searches root versus delegated, median query length,
 stuffed-query count (eight or more keywords), image-chart searches,
@@ -211,6 +282,8 @@ skills/search-unsearchable/
   scripts/phonetic_orbit.py phonetic orbit expansion for existence search
   scripts/provisional_ledger.py provisional claims, re-open queue, spend gate
   scripts/round_log.py     timestamped query/page capture, diagnostic summary
+  scripts/log_as_you_go.py branch evidence stamped at execution time
+  scripts/hooks/           PreToolUse gate and PostToolUse recorder
 adapters/                   per-platform install and tool mapping
 examples/                   worked examples
 scripts/diagnostic.py       query-list counter, standard library only
