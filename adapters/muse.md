@@ -7,7 +7,8 @@ custom skill.
 
 1. Create the folder `search-unsearchable` inside your Muse
    custom-skills folder.
-2. Copy `skills/search-unsearchable/SKILL.md` into it. Muse skills
+2. Copy everything in `skills/search-unsearchable/` into it, including
+   `references/` and `scripts/`, which the protocol calls. Muse skills
    keep instructions in `SKILL.md` with no frontmatter requirement, so
    either keep the frontmatter block or remove it; the protocol text is
    the same.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -18,6 +19,26 @@ assert spec is not None
 assert spec.loader is not None
 round_log = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(round_log)
+
+FIXTURE_KEY = REPO_ROOT / "examples" / "fixture-recorder.key"
+
+
+def setUpModule() -> None:
+    os.environ["SEARCH_UNSEARCHABLE_KEY_FILE"] = str(FIXTURE_KEY)
+
+
+def tearDownModule() -> None:
+    os.environ.pop("SEARCH_UNSEARCHABLE_KEY_FILE", None)
+
+
+def sign_all(events: list[dict[str, object]]) -> list[dict[str, object]]:
+    """Sign as the recorder hook would, after a test edits an event."""
+    key = round_log.load_key()
+    for event in events:
+        if event.get("source") == "hook_recorder":
+            event.update(round_log.normalize_event(event))
+            event["sig"] = round_log.sign_event(event, key)
+    return events
 
 
 class SummarizeTests(unittest.TestCase):
@@ -219,6 +240,7 @@ class EnforcementTests(unittest.TestCase):
             for entry in lines:
                 if entry.get("type") == "query":
                     entry["source"] = "hook_recorder"
+            sign_all(lines)
             Path(self.path).write_text("\n".join(json.dumps(e) for e in lines) + "\n")
         return result
 
@@ -398,7 +420,7 @@ class ExecutionEvidenceTests(unittest.TestCase):
         ]
         for event in events:
             event["invocation_id"] = "inv-test-1"
-        return events
+        return sign_all(events)
 
     def test_evidenced_round_passes(self) -> None:
         summary = round_log.summarize(self.evidenced_events())
@@ -666,6 +688,8 @@ class InvocationEnforcementTests(unittest.TestCase):
         for event in events:
             if event.get("type") == "page":
                 event["method"] = "host_fetch"
+                event["source"] = "hook_recorder"
+        sign_all(events)
         summary = round_log.summarize(events)
         self.assertNotIn("extract_page", summary["required_scripts"])
         self.assertEqual(summary["host_fetch_pages"], 1)
@@ -908,3 +932,172 @@ class FixSlice238Tests(unittest.TestCase):
         summary = round_log.summarize(events)
         self.assertTrue(summary["batch_written"])
         self.assertFalse(summary["compliance_floors"]["not_batch_written"])
+
+
+class HookEvidence239Tests(unittest.TestCase):
+    """2.3.9: signatures, recomputed gate, real layers, active rounds."""
+
+    HOOKS = REPO_ROOT / "skills/search-unsearchable/scripts/hooks"
+
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.log = Path(self.temp.name) / "round-log.jsonl"
+
+    def hook(self, name: str, *args: str, **payload: object) -> subprocess.CompletedProcess[str]:
+        env = {k: v for k, v in os.environ.items()
+               if k != "SEARCH_UNSEARCHABLE_ROUND_LOG"}
+        return subprocess.run(
+            [sys.executable, str(self.HOOKS / name), *args],
+            input=json.dumps({"cwd": self.temp.name, **payload}),
+            env=env, capture_output=True, text=True, check=False)
+
+    def search(self, query: str, *args: str) -> subprocess.CompletedProcess[str]:
+        return self.hook("recorder_hook.py", *args, tool_name="WebSearch",
+                         tool_input={"query": query},
+                         tool_response={"results": [{"content": [1, 2, 3]}, "text"]})
+
+    def test_typed_source_label_is_not_evidence(self) -> None:
+        events = ExecutionEvidenceTests().evidenced_events()
+        del events[3]["sig"]
+        summary = round_log.summarize(events)
+        self.assertFalse(summary["compliance_floors"]["hook_evidence_source"])
+        self.assertEqual(summary["typed_queries"], 1)
+
+    def test_edited_event_breaks_its_signature(self) -> None:
+        events = ExecutionEvidenceTests().evidenced_events()
+        events[3]["results"] = 500
+        summary = round_log.summarize(events)
+        self.assertFalse(summary["compliance_floors"]["hook_evidence_source"])
+
+    def test_missing_key_cannot_verify(self) -> None:
+        self.assertTrue(round_log.hook_problems([], [], None))
+
+    def test_recorded_query_verifies_and_counts_nested_results(self) -> None:
+        self.assertEqual(self.search("hairline types chart").returncode, 0)
+        event = round_log.read_events(self.log)[0]
+        self.assertTrue(round_log.is_hook_signed(event, round_log.load_key()))
+        self.assertEqual(event["results"], 3)
+
+    def test_recorder_and_wrapper_run_the_gate(self) -> None:
+        stuffed = "female hairline shape aesthetics age 40 trichology natural design"
+        self.search(stuffed)
+        subprocess.run([sys.executable, str(SCRIPT.parent / "log_as_you_go.py"),
+                        "--file", str(self.log), "query", stuffed,
+                        "--results", "1"], capture_output=True, check=True)
+        self.assertEqual([e["intake_gate"] for e in round_log.read_events(self.log)],
+                         ["failed", "failed"])
+
+    def test_claimed_gate_is_recomputed(self) -> None:
+        problems = round_log.intake_problems(
+            [{"query": "search api pricing licence", "intake_gate": "passed"}])
+        self.assertIn("stuffed", problems[0])
+
+    def test_gate_and_round_log_share_one_rule(self) -> None:
+        # Ten words, four that carry content: the gate lets it through,
+        # so the floor must not fail it afterwards.
+        query = "what are the types of hair for women in Egypt"
+        summary = round_log.summarize([{"type": "query", "query": query}])
+        self.assertEqual(summary["stuffed_count"], 0)
+        self.assertEqual(self.hook("query_gate_hook.py",
+                                   tool_input={"query": query}).returncode, 0)
+
+    def test_failed_fetch_is_blocked_not_opened(self) -> None:
+        call = {"tool_name": "WebFetch", "tool_input": {"url": "https://example.com"}}
+        self.hook("recorder_hook.py", **call, tool_response={"code": 403})
+        self.hook("recorder_hook.py", **call, error="refused",
+                  hook_event_name="PostToolUseFailure")
+        self.hook("recorder_hook.py", **call, tool_response={"code": 200})
+        self.assertEqual([e["status"] for e in round_log.read_events(self.log)],
+                         ["blocked", "blocked", "opened"])
+
+    def test_recorder_takes_layer_from_declared_category(self) -> None:
+        round_log.append_event(self.log, {
+            "type": "event", "kind": "category", "category": "shape",
+            "message": "shape", "depth": 2, "at": "2026-12-28T10:00:00+00:00"})
+        self.search("hairline shape types")
+        event = round_log.read_events(self.log)[1]
+        self.assertEqual((event["depth"], event["category"]), (2, "shape"))
+
+    def test_plugin_hooks_do_nothing_outside_a_round(self) -> None:
+        stuffed = "one two three four five six seven eight nine"
+        self.assertEqual(self.search(stuffed, "--round-only").returncode, 0)
+        self.assertFalse(self.log.exists())
+        payload = {"tool_input": {"query": stuffed}}
+        self.assertEqual(self.hook("query_gate_hook.py", "--round-only",
+                                   **payload).returncode, 0)
+        self.log.write_text("")
+        self.assertEqual(self.hook("query_gate_hook.py", "--round-only",
+                                   **payload).returncode, 2)
+
+    def test_plugin_registers_existing_hook_scripts(self) -> None:
+        config = json.loads((REPO_ROOT / "hooks/hooks.json").read_text())["hooks"]
+        self.assertEqual(set(config), {"PreToolUse", "PostToolUse", "PostToolUseFailure"})
+        for groups in config.values():
+            command = groups[0]["hooks"][0]["command"]
+            script = command.split('"')[1].replace("${CLAUDE_PLUGIN_ROOT}", str(REPO_ROOT))
+            self.assertTrue(Path(script).is_file(), script)
+            self.assertIn("--round-only", command)
+
+    def test_parallel_recorders_keep_one_sequence(self) -> None:
+        import concurrent.futures
+        with concurrent.futures.ThreadPoolExecutor(8) as pool:
+            codes = [r.returncode for r in pool.map(
+                self.search, [f"topic {i} types" for i in range(8)])]
+        self.assertEqual(codes, [0] * 8)
+        events = round_log.read_events(self.log)
+        self.assertEqual([e["seq"] for e in events], list(range(1, 9)))
+        self.assertEqual(len({e["invocation_id"] for e in events}), 1)
+
+    def flat_round(self, layered: bool) -> list[dict[str, object]]:
+        events: list[dict[str, object]] = []
+        for i in range(1, 9):
+            events.append({"type": "query", "query": f"category{i} types",
+                           "category": f"category{i}", "results": 3,
+                           "depth": i if layered else 1,
+                           "executed_at": "2026-12-28T10:00:00+00:00"})
+            events.append({"type": "page", "url": f"https://example.invalid/{i}",
+                           "status": "opened", "depth": 1})
+            events.append({"type": "event", "kind": "relation", "message": f"r{i}"})
+        return events
+
+    def test_flat_categories_are_not_depth(self) -> None:
+        self.assertEqual(round_log.summarize(self.flat_round(False))["computed_depth"], 1)
+        self.assertEqual(round_log.summarize(self.flat_round(True))["computed_depth"], 8)
+
+    def test_repeated_evidence_counts_once(self) -> None:
+        events = self.flat_round(True)
+        for event in events:
+            if event["type"] == "page":
+                event["url"] = "https://example.invalid/same"
+        self.assertEqual(round_log.summarize(events)["computed_depth"], 1)
+
+
+class ReadmeClaimsTests(unittest.TestCase):
+    """The README's version and sample round must be true."""
+
+    def test_one_version_everywhere(self) -> None:
+        import re
+        version = round_log.SKILL_VERSION
+        plugin = json.loads((REPO_ROOT / ".claude-plugin/plugin.json").read_text())
+        self.assertEqual(plugin["version"], version)
+        skill = (REPO_ROOT / "skills/search-unsearchable/SKILL.md").read_text()
+        self.assertIn(f"\nversion: {version}\n", skill)
+        readme = (REPO_ROOT / "README.md").read_text()
+        self.assertEqual(set(re.findall(r"^(?:.*Version )?(\d+\.\d+\.\d+)[;,]",
+                                        readme, re.MULTILINE)), {version})
+        self.assertIn(f"## {version} ", (REPO_ROOT / "CHANGELOG.md").read_text())
+
+    def test_readme_sample_round_passes_check(self) -> None:
+        import shlex
+        readme = (REPO_ROOT / "README.md").read_text()
+        block = readme.split("<!-- sample-round -->\n```bash\n")[1].split("```")[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            for line in block.replace("\\\n", " ").splitlines():
+                words = shlex.split(line)
+                self.assertEqual(words[0], "python3")
+                done = subprocess.run(
+                    [sys.executable, str(REPO_ROOT / words[1]), *words[2:]],
+                    cwd=tmp, capture_output=True, text=True, check=False)
+                self.assertEqual(done.returncode, 0, f"{line}: {done.stderr}")
+            self.assertIn("STILL PROVISIONAL", done.stderr)

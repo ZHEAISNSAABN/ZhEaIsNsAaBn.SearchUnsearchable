@@ -17,8 +17,9 @@ Pick whichever your platform supports:
 - **Per-task prompt:** paste the protocol at the top of a research
   request and name the decision the research serves.
 
-Keep `references/diagnostic.md` reachable from the same place; the
-protocol points to it for the counted diagnostic fields.
+Keep the whole `skills/search-unsearchable/` folder reachable: the
+protocol calls its `scripts/` and `references/`. An agent that cannot
+run Python cannot produce the diagnostic, so its rounds are provisional.
 
 ## Tool mapping
 

@@ -35,6 +35,12 @@ check_depth = cast(
 )
 
 
+is_stuffed = cast(
+    "Callable[[str], bool]",
+    importlib.import_module("query_intake").is_stuffed,
+)
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Strict parser: unknown flags exit nonzero, nothing written."""
     parser = argparse.ArgumentParser(
@@ -86,7 +92,8 @@ def main(argv: list[str] | None = None) -> int:
             "type": "query", "query": args.query,
             "words": len(args.query.split()), "kind": args.kind,
             "category": args.category, "results": args.results,
-            "executed_at": stamp, "intake_gate": "passed",
+            "executed_at": stamp,
+            "intake_gate": "failed" if is_stuffed(args.query) else "passed",
             "source": "log_as_you_go", "depth": depth, "at": stamp,
             "parent_log": args.parent_log,
         }

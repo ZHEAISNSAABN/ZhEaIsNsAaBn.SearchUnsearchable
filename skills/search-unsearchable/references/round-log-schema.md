@@ -41,7 +41,7 @@ Every event carries `seq`, `type`, `at`, `depth`, and one
 | `delegated` | query | true when a delegated worker ran the search |
 | `url` | page | page URL |
 | `status` | page | `opened`, `blocked`, or `snippet` |
-| `method` | page | `extract_page` (default) or `host_fetch` (host WebFetch/browser evidence, supported ceiling) |
+| `method` | page | `extract_page` (default) `host_fetch`, or `browser_load` (host evidence, supported ceiling) |
 | `retry_after` | page, event | Retry-After seconds when blocked, else 0 |
 | `message` | event | plain-words event message |
 | `category` | query, event | category the event belongs to, may be empty |
@@ -50,7 +50,9 @@ Every event carries `seq`, `type`, `at`, `depth`, and one
 | `script` | event | bundled script name on a `script` event evidencing its run |
 | `presentation_mode` | event | `native_picker` or `plain_fallback` on a `presentation` event |
 | `fallback_reason` | event | why plain fallback was used; required with `plain_fallback` |
-| `intake_gate` | query | `passed` when `query_intake.py --gate` ran before this host search; required |
+| `intake_gate` | query | `passed` when `query_intake.py --gate` ran before this host search; required. The recorder and `log_as_you_go.py` run the rule and write `failed` for a stuffed query |
+| `source` | query, page | `hook_recorder` or `log_as_you_go`; absent when typed |
+| `sig` | query, page | HMAC-SHA256 by the recorder hook over every other field |
 | `skill_version` | event | loaded skill version on an `attestation` event |
 | `enforcement` | event | `none` or `hook` on an `attestation` event; none stays provisional |
 | `expected_version` | event | expected latest version on an `attestation` event |
@@ -104,8 +106,11 @@ hand-typed count cannot hide a stuffed query.
   nothing.
 - Computed depth: `computed_depth` derives from category, page,
   and relation evidence with thresholds that scale past the soft
-  cap: depth N needs N categories, N opened pages, and N-2
-  verified relations (depth 8: 8/8/6, depth 10: 10/10/8).
+  cap: depth N needs N distinct searched categories, N distinct
+  opened pages, and N-2 distinct relations (depth 8: 8/8/6, depth
+  10: 10/10/8), and an executed query at every layer 1 to N, so a
+  wide flat round stays depth 1. A branch counts layers its parent
+  log executed. The layer label itself is declared by the agent.
   `asserted_depth` above computed depth, or above 4 without a
   recorded `depth_override` event (`depth_override_missing`), sets
   `depth_provisional` and fails `computed_depth_evidence`.
@@ -148,8 +153,9 @@ hand-typed count cannot hide a stuffed query.
   `enforcement_declared`, and `none` keeps the diagnostic
   provisional however clean the floors look.
 - Intake evidence: every query carries `intake_gate: "passed"`
-  (gate ran before the host search); missing fails
-  `intake_gate_evidence`. Summary: `queries_with_intake_gate`,
+  (gate ran before the host search); missing, or claimed on a query
+  that `query_intake` calls stuffed, fails `intake_gate_evidence`.
+  `stuffed_count` uses that same rule. Summary: `queries_with_intake_gate`,
   `intake_problems`.
 - Sections read: a `sections_read` event lists core sections
   (`trigger_modes`, `presentation_contract`, `phase_0` to
@@ -208,7 +214,18 @@ evidence silently. Branch workers record through the recorder
 hook where available, else `scripts/log_as_you_go.py`: current-time
 stamps only, no `--at` backdating, execution evidence required.
 
-## Hook evidence (2.3.7)
+## Hook evidence (2.3.9)
+
+In hook mode every query, and every page opened by `host_fetch` or
+`browser_load`, needs a valid `sig` made with the recorder key on this
+machine. Checked elsewhere, or without the key, the evidence cannot be
+verified and the floor fails. `extract_page` runs in a shell the hook
+does not see; those pages count in `unsigned_pages`. The signature is
+tamper-evident, not proof: a process that can read the key can sign.
+Passing fixtures are synthetic and signed with the public test key
+`examples/fixture-recorder.key`. Writers take `<log>.lock` so parallel
+hooks keep one sequence.
+
 
 Page methods: extract_page, host_fetch, browser_load (supported
 ceiling, extract_page not required). Query source hook_recorder

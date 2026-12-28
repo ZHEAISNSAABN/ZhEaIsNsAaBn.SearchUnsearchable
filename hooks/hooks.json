@@ -1,0 +1,41 @@
+{
+  "description": "Deny stuffed searches and record search evidence while a SearchUnsearchable round is active.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "WebSearch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/search-unsearchable/scripts/hooks/query_gate_hook.py\" --round-only",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "WebSearch|WebFetch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/search-unsearchable/scripts/hooks/recorder_hook.py\" --round-only",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "WebFetch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/search-unsearchable/scripts/hooks/recorder_hook.py\" --round-only",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

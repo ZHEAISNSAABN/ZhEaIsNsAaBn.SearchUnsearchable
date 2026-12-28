@@ -10,8 +10,8 @@ needs model: a stuffed query slips through) and false fails
 (predicted needs model, label ok: model cost spent needlessly) at
 each threshold, so the floor is chosen from counts, not taste.
 
-Honest limits: labels are authored, inter-rater ceiling unmeasured,
-golden set small. A sweep on this set bounds the threshold; it does
+Honest limits: labels are authored, the one second labeller was the
+same model family, golden set small. A sweep on this set bounds the threshold; it does
 not prove it. Grow the set from real consumer queries, label before
 tuning, and never tune on the same cases used to report.
 
@@ -117,8 +117,8 @@ def report(cases: list[dict[str, Any]]) -> dict[str, Any]:
         "best_threshold_on_this_set": best,
         "sweep": table,
         "rows": rows,
-        "limits": ("Authored labels, small set, inter-rater ceiling "
-                   "unmeasured. Bounds the floor; does not prove it."),
+        "limits": ("Authored labels, small set, second labeller from "
+                   "the same model family. Bounds the floor; does not prove it."),
     }
 
 

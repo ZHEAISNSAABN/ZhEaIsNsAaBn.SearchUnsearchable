@@ -20,6 +20,7 @@ never downloaded.
 """
 
 import argparse
+import codecs
 import datetime
 import html.parser
 import http.client
@@ -28,18 +29,32 @@ import json
 import pathlib
 import re
 import socket
+import ssl
 import sys
+import time
 import urllib.parse
 import urllib.robotparser
 from typing import Any
 
 USER_AGENT = (
-    "SearchUnsearchable/2.2 "
+    "SearchUnsearchable/2.3 "
     "(+https://github.com/ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable)"
 )
 TIMEOUT_SECONDS = 15
+TOTAL_SECONDS = 60
+MAX_REDIRECTS = 4
 MAX_BYTES = 5_000_000
 THIN_WORD_LIMIT = 80
+WALL_WORD_LIMIT = 400
+# Phrases of bot checks and consent walls. Only short pages are tested:
+# a long article about captchas is still an article.
+WALL_MARKERS = (
+    "verify you are human", "are you a robot", "not a robot",
+    "enable javascript and cookies", "checking your browser",
+    "unusual traffic", "complete the captcha", "solve the captcha",
+    "access denied", "before you continue to", "just a moment...",
+)
+HTML_TYPES = ("text/", "application/xhtml+xml", "application/xml")
 SKIP_TAGS = {"script", "style", "noscript", "svg", "form", "button"}
 CHROME_TAGS = {"nav", "footer", "header", "aside"}
 BLOCK_TAGS = {"p", "li", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "pre"}
@@ -456,6 +471,14 @@ def is_thin(markdown: Any, markup: Any) -> Any:
 
 
 
+def wall_marker(markdown: str) -> str | None:
+    """The bot-check or consent phrase on a short page, if any."""
+    text = " ".join(markdown.lower().split())
+    if len(text.split()) >= WALL_WORD_LIMIT:
+        return None
+    return next((marker for marker in WALL_MARKERS if marker in text), None)
+
+
 SINK_QUERY_WORDS = ("data", "q", "query", "prompt", "context", "payload", "input")
 
 
@@ -528,6 +551,11 @@ def extract_html(markup: Any, source_url: Any, terms: Any=(), force_fallback: An
         gaps.append("Archive fallback: check a web archive snapshot "
                     "of this URL; archived content is supported at "
                     "best with snapshot date, never current truth.")
+    wall = wall_marker(markdown)
+    if wall:
+        confidence = "low"
+        gaps.append(f"Possible bot check or consent wall: page says {wall!r}. "
+                    "Treat it as blocked until a person has looked at it.")
     links = extract_links(scope, source_url)
     images = extract_images(root, scope, source_url, meta["main_image"],
                             [t.lower() for t in terms])
@@ -558,30 +586,87 @@ def extract_html(markup: Any, source_url: Any, terms: Any=(), force_fallback: An
             "tool": tool,
             "version": tool_version,
             "confidence": confidence,
+            "confidence_basis": "word count and known wall phrases only; "
+                                "says text was extracted, not that it is right",
             "trust": "untrusted_page_text",
-            "status": "ok" if confidence == "high" else "thin",
+            "status": "wall" if wall else "ok" if confidence == "high" else "thin",
             "gaps": gaps,
         },
     }
 
 
 def validate_public_host(hostname: Any) -> Any:
+    """Resolve once, refuse non-global addresses, return the addresses."""
     if not hostname:
         raise ValueError("URL has no host")
-    infos = socket.getaddrinfo(hostname, None)
-    for info in infos:
+    addresses = []
+    for info in socket.getaddrinfo(hostname, None, type=socket.SOCK_STREAM):
         address = ipaddress.ip_address(info[4][0])
         if not address.is_global:
             raise ValueError(f"refusing non-global address for {hostname}: {address}")
+        addresses.append(str(address))
+    return addresses
+
+
+class PinnedConnection(http.client.HTTPConnection):
+    """Connect only to addresses already validated.
+
+    Letting http.client resolve the name again would reopen the DNS
+    rebinding gap: a public answer for the check, a private one for
+    the connection. TLS still verifies against the hostname.
+    """
+
+    def __init__(self, host: Any, port: Any, addresses: Any, tls: Any) -> None:
+        super().__init__(host, port or (443 if tls else 80), timeout=TIMEOUT_SECONDS)
+        # Port and scheme decide whether the Host header names the port.
+        self.default_port = 443 if tls else 80
+        self.addresses = addresses
+        self.tls = tls
+
+    def connect(self) -> None:
+        error: OSError | None = None
+        for address in self.addresses:
+            try:
+                sock = socket.create_connection((address, self.port), self.timeout)
+            except OSError as failure:
+                error = failure
+                continue
+            if self.tls:
+                try:
+                    sock = ssl.create_default_context().wrap_socket(
+                        sock, server_hostname=self.host)
+                except OSError:
+                    sock.close()
+                    raise
+            self.sock = sock
+            return
+        raise error or OSError(f"no address to connect to for {self.host}")
+
+
+def read_capped(response: Any) -> Any:
+    """Read up to the size cap within the total time cap."""
+    deadline = time.monotonic() + TOTAL_SECONDS
+    chunks, size = [], 0
+    while size <= MAX_BYTES:
+        if time.monotonic() > deadline:
+            raise OSError(f"response took longer than {TOTAL_SECONDS} seconds")
+        chunk = response.read1(65536)
+        if not chunk:
+            break
+        chunks.append(chunk)
+        size += len(chunk)
+    return b"".join(chunks)[:MAX_BYTES + 1]
 
 
 def http_get(url: Any) -> Any:
+    """GET one URL. Header names come back lowercase: they are
+    case-insensitive on the wire and many servers send them that way."""
     parts = urllib.parse.urlparse(url)
     if parts.scheme not in ("http", "https"):
         raise ValueError(f"unsupported scheme: {parts.scheme}")
-    validate_public_host(parts.hostname)
-    conn_cls = http.client.HTTPSConnection if parts.scheme == "https" else http.client.HTTPConnection
-    conn = conn_cls(parts.hostname, parts.port, timeout=TIMEOUT_SECONDS)
+    addresses = validate_public_host(parts.hostname)
+    conn = PinnedConnection(parts.hostname, parts.port, addresses,
+                            parts.scheme == "https")
     path = parts.path or "/"
     if parts.query:
         path += "?" + parts.query
@@ -589,49 +674,96 @@ def http_get(url: Any) -> Any:
         conn.request("GET", path, headers={"User-Agent": USER_AGENT,
                                            "Accept": "text/html,application/xhtml+xml"})
         response = conn.getresponse()
-        body = response.read(MAX_BYTES + 1)
-        return response.status, dict(response.getheaders()), body
+        headers = {name.lower(): value for name, value in response.getheaders()}
+        return response.status, headers, read_capped(response)
+    except http.client.HTTPException as error:
+        raise OSError(f"bad HTTP response: {error!r}") from error
     finally:
         conn.close()
 
 
 def robots_allowed(url: Any) -> Any:
+    """Fail closed when robots.txt cannot be checked.
+
+    Missing (404, 410, other 4xx) means allowed. 401, 403, server
+    errors, and network failures mean do not fetch. Redirects are
+    followed, since http to https is common.
+    """
     parts = urllib.parse.urlparse(url)
-    robots_url = urllib.parse.urlunparse((parts.scheme, parts.netloc, "/robots.txt", "", "", ""))
-    try:
-        status, _headers, body = http_get(robots_url)
-    except (OSError, ValueError):
-        return True
+    current = urllib.parse.urlunparse((parts.scheme, parts.netloc, "/robots.txt", "", "", ""))
+    for _ in range(MAX_REDIRECTS + 1):
+        try:
+            status, headers, body = http_get(current)
+        except OSError:
+            return False
+        if status in (301, 302, 303, 307, 308) and headers.get("location"):
+            current = urllib.parse.urljoin(current, headers["location"])
+            continue
+        if status == 200:
+            parser = urllib.robotparser.RobotFileParser()
+            parser.parse(body.decode("utf-8", "replace").splitlines())
+            return parser.can_fetch(USER_AGENT, url)
+        return 400 <= status < 500 and status not in (401, 403)
+    return False
+
+
+def decode_body(body: Any, content_type: Any="") -> Any:
+    """Decode by BOM, then HTTP charset, then the page's own meta tag."""
+    for bom, name in ((codecs.BOM_UTF8, "utf-8-sig"), (codecs.BOM_UTF16_LE, "utf-16"),
+                      (codecs.BOM_UTF16_BE, "utf-16")):
+        if body.startswith(bom):
+            return body.decode(name, "replace")
+    pattern = r"charset\s*=\s*[\"']?\s*([\w.:-]+)"
+    head = body[:4096].decode("ascii", "replace")
+    for source in (content_type, *re.findall(r"<meta[^>]+>", head, re.I)):
+        match = re.search(pattern, source or "", re.I)
+        if not match:
+            continue
+        # Browsers read latin-1 labels as its superset, windows-1252.
+        name = {"iso-8859-1": "cp1252", "latin1": "cp1252",
+                "us-ascii": "cp1252"}.get(match.group(1).lower(), match.group(1))
+        try:
+            return body.decode(name, "replace")
+        except LookupError:
+            continue
+    return body.decode("utf-8", "replace")
+
+
+def body_gap(status: Any, headers: Any, body: Any) -> Any:
+    """Why this response cannot be extracted, or None."""
     if status != 200:
-        return True
-    parser = urllib.robotparser.RobotFileParser()
-    parser.parse(body.decode("utf-8", "replace").splitlines())
-    return parser.can_fetch(USER_AGENT, url)
+        return (f"HTTP {status}; page not extracted. Blocked or "
+                "missing pages are named gaps, never bypassed.")
+    if len(body) > MAX_BYTES:
+        return "Response exceeded size cap; not extracted."
+    content_type = headers.get("content-type", "").lower()
+    if "pdf" in content_type or body.startswith(b"%PDF-"):
+        return ("PDF response; extraction layer does not parse "
+                "PDF or OCR. Named gap.")
+    if content_type and not content_type.startswith(HTML_TYPES):
+        return f"Not a text page ({content_type}); not extracted."
+    return None
 
 
 def fetch_url(url: Any) -> Any:
     """Fetch with robots, redirect, size, and address safety. Returns
     (final_url, html_text, gap_or_none)."""
     if not robots_allowed(url):
-        return url, "", "robots.txt disallows this URL for our user agent; not fetched."
+        return url, "", ("robots.txt disallows this URL for our user agent, "
+                         "or could not be checked; not fetched.")
     current = url
-    for _ in range(4):
+    for _ in range(MAX_REDIRECTS + 1):
         status, headers, body = http_get(current)
-        if status in (301, 302, 303, 307, 308) and headers.get("Location"):
-            current = urllib.parse.urljoin(current, headers["Location"])
+        if status in (301, 302, 303, 307, 308) and headers.get("location"):
+            current = urllib.parse.urljoin(current, headers["location"])
             if not robots_allowed(current):
-                return current, "", "Redirect target disallowed by robots.txt; not fetched."
+                return current, "", ("Redirect target disallowed by robots.txt, "
+                                     "or it could not be checked; not fetched.")
             continue
-        if status != 200:
-            return current, "", f"HTTP {status}; page not extracted. Blocked or "
-            "missing pages are named gaps, never bypassed."
-        if len(body) > MAX_BYTES:
-            return current, "", "Response exceeded size cap; not extracted."
-        content_type = headers.get("Content-Type", "")
-        if "pdf" in content_type:
-            return current, "", "PDF response; extraction layer does not parse "
-            "PDF or OCR. Named gap."
-        return current, body.decode("utf-8", "replace"), None
+        gap = body_gap(status, headers, body)
+        if gap:
+            return current, "", gap
+        return current, decode_body(body, headers.get("content-type", "")), None
     return current, "", "Too many redirects; not extracted."
 
 
@@ -650,7 +782,7 @@ def extract_url(url: Any, terms: Any=(), force_fallback: Any=False) -> Any:
 
 
 def extract_file(path: Any, terms: Any=(), force_fallback: Any=False, source_url: Any=None) -> Any:
-    markup = pathlib.Path(path).read_text(encoding="utf-8", errors="replace")
+    markup = decode_body(pathlib.Path(path).read_bytes())
     return extract_html(markup,
                         source_url or pathlib.Path(path).resolve().as_uri(),
                         terms, force_fallback=force_fallback)

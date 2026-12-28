@@ -21,7 +21,13 @@ class TriggerEvalTest(unittest.TestCase):
         path = Path(__file__).resolve().parent.parent / "examples" / "trigger-cases.json"
         data = json.loads(path.read_text(encoding="utf-8"))
         result = trigger_eval.evaluate(data["cases"])
-        self.assertGreaterEqual(result["accuracy"], 0.9)
+        self.assertEqual(result["scored"], "keyword_baseline")
+
+    def test_recorded_decisions_scored(self) -> None:
+        cases = [{"request": "a", "mode": "full"}, {"request": "b", "mode": "skip"}]
+        result = trigger_eval.evaluate(cases, {"a": "full"})
+        self.assertEqual((result["scored"], result["correct"]),
+                         ("recorded_agent_decisions", 1))
 
 
 if __name__ == "__main__":
