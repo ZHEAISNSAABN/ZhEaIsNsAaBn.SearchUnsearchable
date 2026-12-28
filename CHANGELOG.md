@@ -4,7 +4,7 @@ SearchUnsearchable, a taxonomy-first search skill for AI agents.
 Versions before public release; dates are when each version was adopted
 in real research rounds.
 
-## 2.3.9 (unreleased)
+## 2.3.9 (released 2026-12-28)
 
 - Hooks registered for plugin installs in `hooks/hooks.json`, active
   only during a round. The recorder signs events, runs the intake gate
