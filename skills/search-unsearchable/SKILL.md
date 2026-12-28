@@ -1,7 +1,7 @@
 ---
 name: search-unsearchable
 origin: https://github.com/ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable
-version: 2.4.0
+version: 2.4.1
 content_hash: placeholder-filled-at-packaging
 allowed-tools: web search, page opening, image search, bundled scripts
 permissions:
@@ -699,7 +699,7 @@ N categories, N opened pages, and N-2 verified relations (depth 8:
 with a recorded `depth_override`; without the override it stays
 provisional however much evidence exists.
 
-## Hook enforcement (2.4.0)
+## Hook enforcement (2.4.1)
 
 A Claude Code plugin install registers the hooks already. Loading this
 skill arms them for the session: WebSearch is denied until a mode is
@@ -715,7 +715,7 @@ and searches yourself. WebFetch is never denied, and is recorded only
 once a mode is declared. On a host without hooks, follow the same
 order by rule, with enforcement `none`: the round stays provisional.
 In hook mode do not log searches or host page opens yourself; the
-recorder does, and a typed duplicate fails `hook_evidence_source`.
+recorder does. A typed duplicate beside signed recorder queries is excluded from searches/executed/categories/depth, named in `duplicate_query_problems`, and fails `no_typed_duplicate_queries`; the query CLI and log-as-you-go wrapper refuse typed appends once signed queries exist.
 Before each layer or category, declare it with `round_log.py event
 category "<name>" --category "<name>" --depth N`: the recorder stamps
 that layer and category on the searches that follow. Declare

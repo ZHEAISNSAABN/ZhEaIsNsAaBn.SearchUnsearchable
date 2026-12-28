@@ -4,6 +4,15 @@ SearchUnsearchable, a taxonomy-first search skill for AI agents.
 Versions before public release; dates are when each version was adopted
 in real research rounds.
 
+## 2.4.1 (unreleased)
+
+- Typed query copies beside signed recorder queries no longer inflate
+  the diagnostic: searches and executed counts are the signed recorder
+  count, duplicates are named in `duplicate_query_problems`, fail
+  `no_typed_duplicate_queries`, and make the round provisional. The
+  query CLI and log-as-you-go wrapper refuse typed appends once signed
+  recorder queries exist.
+
 ## 2.4.0 (released 2026-12-28)
 
 - Loading the skill arms the hooks for that session, by the Skill tool
