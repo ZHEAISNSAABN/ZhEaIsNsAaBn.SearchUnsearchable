@@ -87,10 +87,10 @@ class LedgerFileTests(unittest.TestCase):
         ledger.add_entry(self.path, fields(claim="Earlier", due_date="2026-12-23"))
         ledger.add_entry(self.path, fields(claim="No date", due_date=""))
         due = ledger.due_entries(ledger.load_entries(self.path), date(2026, 12, 25))
-        self.assertEqual([entry["id"] for entry in due], ["prov-003", "prov-001"])
+        self.assertEqual([entry["id"] for entry in due], ["prov-004", "prov-003", "prov-001"])
         ledger.clear_entry(self.path, "prov-003")
         due = ledger.due_entries(ledger.load_entries(self.path), date(2026, 12, 25))
-        self.assertEqual([entry["id"] for entry in due], ["prov-001"])
+        self.assertEqual([entry["id"] for entry in due], ["prov-004", "prov-001"])
 
     def test_check_matches_provisional_only_case_insensitive(self) -> None:
         ledger.add_entry(self.path, fields())
@@ -159,9 +159,20 @@ class CliTests(unittest.TestCase):
         self.assertEqual(allowed.returncode, 0)
         self.assertEqual(json.loads(allowed.stdout)["matching_provisional"], 0)
 
-    def test_missing_ledger_lists_empty_and_gate_passes(self) -> None:
+    def test_missing_ledger_lists_empty_and_gate_blocks(self) -> None:
         self.assertEqual(json.loads(self.run_cli("list").stdout), [])
-        self.assertEqual(self.run_cli("check", "anything").returncode, 0)
+        blocked = self.run_cli("check", "anything")
+        self.assertEqual(blocked.returncode, 2)
+        self.assertIn("nothing was checked", blocked.stderr)
+        self.assertEqual(self.run_cli("check", "anything", "--allow-missing").returncode, 0)
+
+    def test_unmatched_entries_are_shown_and_stems_match(self) -> None:
+        self.run_cli("add", "--claim", "Seat price is 40 per month")
+        result = self.run_cli("check", "hosting")
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(json.loads(result.stdout)["spend_gate"], "no_match")
+        self.assertIn("1 provisional", result.stderr)
+        self.assertEqual(self.run_cli("check", "pricing").returncode, 2)
 
     def test_write_containment_refuses_non_json(self) -> None:
         completed = subprocess.run(

@@ -24,13 +24,13 @@ what is still unknown.
   error; false fail (model cost spent needlessly) is the cheap
   one. Threshold choice weighs them in that order.
 
-## Inter-rater ceiling: unknown
+## Inter-rater agreement: one model labeller
 
-Labels so far are single-author. No second labeller has labelled
-the golden set, so inter-rater agreement and the achievable
-accuracy ceiling are honestly unknown, not assumed high. Until a
-second labeller exists, every calibration number is a bound from
-authored labels, and the ledger entry stays provisional.
+One blind second pass (2026-12-23) agreed on `stuffed` for 17 of 18
+cases and on `needs_model` for 15 of 18. That labeller was the same
+model family as the author, so the figures are an upper bound, not
+human ground truth. No person has labelled the set independently, and
+the ledger entry stays provisional.
 
 ## Sweep record
 
@@ -38,4 +38,4 @@ authored labels, and the ledger entry stays provisional.
 floor over `examples/golden-intake.json` and reports false pass
 and false fail per threshold. Dated records live in
 `docs/calibration-YYYY-MM-DD.md`; the latest is
-`docs/calibration-2026-12-23.md` in the repository.
+`docs/calibration-2026-12-28.md` in the repository.

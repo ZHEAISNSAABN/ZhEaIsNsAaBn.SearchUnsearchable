@@ -1,0 +1,45 @@
+name: release
+
+# Builds the bundle and publishes it with its SHA-256 when the owner
+# pushes a version tag. Nothing here runs on a merge: publishing stays
+# a separate, explicit act (references/distribution.md).
+"on":
+  push:
+    tags: ['v*']
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Install test tools
+        run: python -m pip install --quiet -r requirements.txt -r requirements-tools.txt
+      - name: Unit tests
+        run: python -B -m unittest discover -s tests -q
+      - name: Build, verify, and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          python -B scripts/package_bundle.py --out dist
+          bundle="search-unsearchable-${TAG#v}.zip"
+          test -f "dist/$bundle" || { echo "tag $TAG does not match SKILL.md version"; exit 1; }
+          cd dist
+          sha256sum "$bundle" > "$bundle.sha256"
+          gh release create "$TAG" "$bundle" "$bundle.sha256" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" \
+            --notes "See CHANGELOG.md. Compare the zip with its .sha256 before installing."

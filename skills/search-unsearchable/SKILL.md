@@ -1,7 +1,7 @@
 ---
 name: search-unsearchable
 origin: https://github.com/ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable
-version: 2.3.8
+version: 2.3.9
 content_hash: placeholder-filled-at-packaging
 allowed-tools: web search, page opening, image search, bundled scripts
 permissions:
@@ -82,7 +82,8 @@ round provisional: invocation is not execution, and a partial read
 is not the full process. Run `query_intake.py --gate` before every
 host search and record it on the query event
 (`--intake-gate passed`); a query without intake evidence fails
-the intake_gate_evidence floor.
+the intake_gate_evidence floor, and `check` re-runs the rule on the
+query text, so claiming `passed` on a stuffed query fails too.
 
 Compliance floors, every mode above skip: stuffed queries searched
 as written = 0; pages opened > 0 or every failure a named gap;
@@ -429,7 +430,8 @@ scripts carry the bookkeeping, standard library only:
   time. A provisional claim with no ledger entry is a defect, because
   nothing will ever prompt its re-opening.
 - **Re-open queue is the due list.** `provisional_ledger.py due`
-  lists provisional entries due today or earlier, oldest first. That
+  lists provisional entries due today or earlier, undated entries
+  first, then oldest. That
   list is the re-open queue: re-open each source, validate or
   replace the value, then `provisional_ledger.py clear <id>`.
   Blocked pages and snippet-only claims enter the ledger the same
@@ -437,7 +439,10 @@ scripts carry the bookkeeping, standard library only:
 - **Spend gate before money decisions.** Before any purchase, seat,
   subscription, or other money decision, run
   `provisional_ledger.py check <topic terms...>`. It exits nonzero
-  and prints a warning listing matching provisional entries. A
+  and prints a warning listing matching provisional entries, and
+  when no ledger exists (`--allow-missing` if the work recorded no
+  provisional claims). `no_match` is not clear: read the open
+  entries it lists. A
   tripped gate means: clear each entry by re-opening its source, or
   reclassify it explicitly as authored choice or implementation-only
   with approver and scope, before spending. Budget never upgrades
@@ -462,8 +467,9 @@ scripts carry the bookkeeping, standard library only:
   host_fetch`, host WebFetch or browser when the shell has no open
   web) counts without extract_page, labelled by method, at
   supported ceiling: host_fetch-only pages cannot carry verified
-  conclusions. Depth is computed from category, page,
-  and relation evidence (`event category`, `event relation`);
+  conclusions. Depth is computed from distinct searched categories,
+  distinct opened pages, and relations (`event relation`), and every
+  layer needs its own executed query;
   an asserted depth above the computed depth is provisional.
   Batch-written logs (more than 5 queries in 1 second, page events
   within 0.2 seconds) fail integrity, and so does the sleep-paced
@@ -681,23 +687,35 @@ flags before writing anything. Batch-writing a branch log after
 searching fails `not_batch_written`, uniform sleep-paced spacing
 included. Computed depth scales past the soft cap: depth N needs
 N categories, N opened pages, and N-2 verified relations (depth 8:
-8/8/6, depth 10: 10/10/8), and asserted depth above 4 passes only
+8/8/6, depth 10: 10/10/8) with an executed query at every layer from
+1 to N, and asserted depth above 4 passes only
 with a recorded `depth_override`; without the override it stays
 provisional however much evidence exists.
 
-## Hook enforcement (2.3.7)
+## Hook enforcement (2.3.9)
 
-Where the host supports hooks, wire `scripts/hooks/query_gate_hook.py`
+A Claude Code plugin install registers both hooks already, active only
+once the round log exists: record the attestation first, then search.
+In hook mode do not log searches or host page opens yourself; the
+recorder does, and a typed duplicate fails `hook_evidence_source`.
+Before each layer or category, declare it with `round_log.py event
+category "<name>" --category "<name>" --depth N`: the recorder stamps
+that layer and category on the searches that follow. Declare
+enforcement `hook` only after seeing a recorded event with a `sig`.
+
+On other hosts that support hooks, wire `scripts/hooks/query_gate_hook.py`
 as PreToolUse on search tools: stuffed queries are denied before
 they execute, never gated after searching. Wire
 `scripts/hooks/recorder_hook.py` as PostToolUse: it writes query
 and page evidence from real tool calls (query, results count,
 invocation_id inherited), source `hook_recorder`. The recorder
-reads only the `SEARCH_UNSEARCHABLE_ROUND_LOG` environment variable
-for its log path (declared `env` permission) and appends to that
-file (declared `file_write`); no other environment access. In hook mode
-model-typed query events are rejected by the hook_evidence_source
-floor. Browser page loads record method `browser_load`, supported
+reads two environment variables (declared `env` permission):
+`SEARCH_UNSEARCHABLE_ROUND_LOG` for the log path and
+`SEARCH_UNSEARCHABLE_KEY_FILE` for the signing key, default
+`~/.search-unsearchable/recorder.key`, created on first use. It
+appends to the log (declared `file_write`). In hook mode unsigned
+query events and host page opens are rejected by the
+hook_evidence_source floor. Never read, print, or use the key. Browser page loads record method `browser_load`, supported
 ceiling like host_fetch, extract_page not required. Floors block
 contract: a consumer must not deliver (naming pick, logo sheet,
 final answer) while `all_floors_pass` is false, unless each failed

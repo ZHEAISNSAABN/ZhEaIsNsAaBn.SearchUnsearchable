@@ -4,7 +4,7 @@ import unittest
 from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "skills" / "search-unsearchable" / "scripts"))
-from query_intake import intake, main, validate
+from query_intake import intake, is_stuffed, main, validate
 
 STUFFED = "female hairline shape aesthetics age 40 trichology natural hairline design women"
 
@@ -46,6 +46,29 @@ class IntakeTest(unittest.TestCase):
         result = intake("hairline shape")
         queries = result["parts"][0]["short_queries"]
         self.assertIn("hairline shape types chart", queries)
+
+
+class OneRuleTest(unittest.TestCase):
+    def test_arabic_query_is_not_invisible(self) -> None:
+        self.assertTrue(is_stuffed("شكل خط الشعر الطبيعي للنساء عمر اربعين تصميم كثافة"))
+        self.assertFalse(is_stuffed("انواع خط الشعر"))
+
+    def test_short_queries_are_never_stuffed(self) -> None:
+        for part in intake(STUFFED)["parts"]:
+            for query in part["short_queries"]:
+                self.assertFalse(is_stuffed(query), query)
+        self.assertEqual(intake("hairline types chart")["parts"][0]["short_queries"],
+                         ["hairline types chart"])
+
+    def test_validate_rejects_whole_query_as_one_part(self) -> None:
+        tokens = STUFFED.split()
+        result = validate({"original": STUFFED, "dropped": [],
+                           "parts": [{"text": STUFFED, "axis": None, "tokens": tokens}]})
+        self.assertFalse(result["valid"])
+        split = validate({"original": STUFFED, "dropped": [], "parts": [
+            {"text": "female", "axis": None, "tokens": tokens[:1]},
+            {"text": "rest", "axis": None, "tokens": tokens[1:]}]})
+        self.assertTrue(any("still stuffed" in e for e in split["errors"]))
 
 
 class ValidateTest(unittest.TestCase):
