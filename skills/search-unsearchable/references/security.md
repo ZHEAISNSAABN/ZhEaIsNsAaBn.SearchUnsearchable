@@ -62,7 +62,9 @@ Bundled scripts write only their declared file types:
 `provisional_ledger.py` writes a `.json` ledger,
 `round_log.py` writes a `.jsonl` log and a `.lock` beside it, and
 both refuse other paths. The recorder hook also creates its signing
-key once, `~/.search-unsearchable/recorder.key`, mode 0600. No other
+key once, `~/.search-unsearchable/recorder.key`, mode 0600. The arm hook
+writes one small file per session in the system temp folder, holding a
+time and the log path. No other
 script writes outside the path the user or agent explicitly passed, executes page content, or installs anything. Installs are
 one user-run command, named, never automatic.
 

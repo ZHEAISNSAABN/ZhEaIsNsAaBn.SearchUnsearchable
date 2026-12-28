@@ -1032,20 +1032,22 @@ class HookEvidence239Tests(unittest.TestCase):
 
     def test_plugin_registers_existing_hook_scripts(self) -> None:
         config = json.loads((REPO_ROOT / "hooks/hooks.json").read_text())["hooks"]
-        self.assertEqual(set(config), {"PreToolUse", "PostToolUse", "PostToolUseFailure"})
         expected = {
-            "PreToolUse": "query_gate_hook.py",
-            "PostToolUse": "recorder_hook.py",
-            "PostToolUseFailure": "recorder_hook.py",
+            ("PreToolUse", "WebSearch"): "query_gate_hook.py --round-only",
+            ("PreToolUse", "Skill"): "arm_hook.py",
+            ("UserPromptExpansion", "^(.*:)?search-unsearchable$"): "arm_hook.py",
+            ("PostToolUse", "WebSearch|WebFetch"): "recorder_hook.py --round-only",
+            ("PostToolUseFailure", "WebFetch"): "recorder_hook.py --round-only",
         }
-        for event, groups in config.items():
-            command = groups[0]["hooks"][0]["command"]
+        found = {(event, group["matcher"]): group["hooks"][0]["command"]
+                 for event, groups in config.items() for group in groups}
+        self.assertEqual(set(found), set(expected))
+        for event, command in found.items():
             script = command.split('"')[1].replace("${CLAUDE_PLUGIN_ROOT}", str(REPO_ROOT))
             self.assertTrue(Path(script).is_file(), script)
-            self.assertIn(expected[event], command)
-            hook = Path(script).parent / expected[event]
+            self.assertTrue(command.endswith(f" {expected[event]}"), command)
+            hook = Path(script).parent / expected[event].split()[0]
             self.assertTrue(hook.is_file(), str(hook))
-            self.assertIn("--round-only", command)
 
     def test_parallel_recorders_keep_one_sequence(self) -> None:
         import concurrent.futures
