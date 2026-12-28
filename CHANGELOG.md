@@ -25,6 +25,15 @@ in real research rounds.
   zip with its SHA-256.
 - Adapters copy the whole skill folder. README states its evidence and
   limits, and its sample round is tested. Golden case 17 relabelled.
+- Stacked blocker fixes: hooks run through the skill's
+  `scripts/hooks/run_hook.sh` launcher, which probes `python3`,
+  `python`, then `py -3`, skipping the Microsoft Store placeholder
+  (Windows without a real `python3` still records, with Git Bash;
+  no working interpreter fails loudly and the round stays
+  provisional). `.gitattributes` pins shell scripts to LF so a
+  CRLF checkout cannot make the gate deny every search. Migration packet for the three
+  breaking changes, signature limits, and the promotion/store-pin
+  checklist: `docs/migration-2.3.9.md`.
 
 ## 2.3.8 (released 2026-12-26)
 
