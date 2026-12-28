@@ -66,7 +66,7 @@ jobs:
       - name: Types (mypy, pinned)
         run: |
           python3 -m pip install --quiet mypy==2.4.1
-          python3 -m pip install --quiet slopthreshold==2.6.1
+          python3 -m pip install --quiet slopthreshold==2.9.0
           if [ -n "$GITHUB_BASE_REF" ]; then
             zh types --base "origin/$GITHUB_BASE_REF"
           else
@@ -75,4 +75,4 @@ jobs:
       - name: Test
         run: python3 -m unittest discover -s tests -q
       - name: Validate style-guide tags
-        run: python3 -m pip install slopthreshold==2.6.1 && zh tags
+        run: python3 -m pip install slopthreshold==2.9.0 && zh tags
