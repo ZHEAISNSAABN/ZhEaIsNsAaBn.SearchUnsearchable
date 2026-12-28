@@ -4,7 +4,7 @@ SearchUnsearchable, a taxonomy-first search skill for AI agents.
 Versions before public release; dates are when each version was adopted
 in real research rounds.
 
-## 2.4.0 (unreleased)
+## 2.4.0 (released 2026-12-28)
 
 - Loading the skill arms the hooks for that session, by the Skill tool
   or the typed slash command. WebSearch is then denied until a mode is
