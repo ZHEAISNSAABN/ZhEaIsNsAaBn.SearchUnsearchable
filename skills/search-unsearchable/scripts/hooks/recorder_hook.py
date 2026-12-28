@@ -113,7 +113,8 @@ def build_event(payload: dict[str, Any], log: Path) -> dict[str, object] | None:
     if url and any(word in tool for word in PAGE_TOOL_WORDS):
         return {"type": "page", "url": url, "status": page_status(payload),
                 "method": "browser_load" if "browser" in tool else "host_fetch",
-                "source": "hook_recorder", "depth": depth, "at": stamp}
+                "source": "hook_recorder", "category": category,
+                "depth": depth, "at": stamp}
     query = extract_query(payload)
     if not query or payload.get("hook_event_name") == "PostToolUseFailure":
         return None

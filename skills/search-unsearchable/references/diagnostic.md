@@ -14,7 +14,7 @@ counts only, because a single grade hides which failure returned.
   written = 0; pages opened > 0 or every failure a named gap;
   provisional entering defaults, tests, or gates = 0; logged
   queries all executed with results and executed_at evidence;
-  asserted depth supported by computed category/page/relation
+  asserted depth supported by the computed category-tree
   depth; log not batch-written; required bundled scripts
   evidenced, missing named; decisions presented by native picker
   or named plain fallback; skill version attested and not stale
@@ -99,8 +99,8 @@ of them so median and stuffed counts are counted, not eyeballed.
 
 ## Depth, branch, and orbit floors (2.3.8)
 
-Computed depth scales past the soft cap (depth N: N categories,
-N opened pages, N-2 relations, and a query at every layer); asserted depth above 4 needs the
+Computed depth comes from the category tree (`references/depth.md`);
+report `depth_result` and every entry in `depth_open_branches`. Asserted depth above 4 needs the
 recorded `depth_override` plus scaled evidence, else provisional.
 Branch diagnostics inherit parent attestation, sections,
 presentation, and audience via `--parent-log`; branch alone is

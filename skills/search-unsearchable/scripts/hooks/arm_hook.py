@@ -25,6 +25,7 @@ from typing import Any
 
 SKILL_NAME = "search-unsearchable"
 ARMED_DIR = "search-unsearchable-armed"
+RECENT_SECONDS = 6 * 3600
 
 
 def armed_file(payload: dict[str, Any]) -> Path | None:
@@ -69,6 +70,19 @@ def armed_state(payload: dict[str, Any]) -> tuple[float, Path | None] | None:
         return float(state["at"]), Path(str(state["log"]))
     except (OSError, ValueError, KeyError, TypeError):
         return path.stat().st_mtime, None
+
+
+def waiting_logs() -> list[Path]:
+    """Logs watched by sessions armed in the last six hours."""
+    logs = set()
+    for path in (Path(tempfile.gettempdir()) / ARMED_DIR).glob("*"):
+        try:
+            state = json.loads(path.read_text(encoding="utf-8"))
+            if time.time() - float(state["at"]) < RECENT_SECONDS:
+                logs.add(Path(str(state["log"])))
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return sorted(logs)
 
 
 def main() -> int:

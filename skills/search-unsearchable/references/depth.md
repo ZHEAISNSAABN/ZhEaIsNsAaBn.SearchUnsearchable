@@ -7,15 +7,19 @@ removing the guards that keep a round finite.
 
 ## What depth means
 
-- **Depth 1:** categorize once, one focused deep search per
-  category, opened pages, verify, coverage gate. The bounded
-  normal round.
-- **Depth 2:** each category showing sub-structure gets its own
-  categorize pass (sub-types chart, sub-categories), then deep
-  search per sub-type. Default for knowledge/evidence mode.
-- **Depth 3 and 4:** one more recursion layer each, only for
-  branches still splitting into named sub-structure. Explicit
-  consumer choice, declared in Phase 0.
+Depth is a tree. Each layer holds the subcategories of the layer
+above, for every category there, not one chosen branch.
+
+- **Depth 1:** list the main categories of the topic, then one
+  focused search and an opened page for each.
+- **Depth 2:** split every main category into its subcategories, then
+  search each of those. Default for knowledge/evidence mode.
+- **Depth 3 and up:** split every subcategory the same way.
+- **A branch ends** when it is saturated (no subcategories left) or
+  put out of scope by name and reason. When every branch has ended,
+  the round stops, even above the declared depth.
+- **Not depth:** more topics side by side. Ten topics numbered 1 to 10
+  are ten main categories, so depth 1.
 - **Depth above 4 is a soft cap: warn once, then obey.** Depth
   10, 20, or 40 does not produce ten, twenty, or forty times the
   data. Category systems saturate, search engines rate-limit, and
@@ -62,12 +66,24 @@ Phase 0 map before searching, with the budget mode.
 
 ## Diagnostic reporting for depth
 
-Record the layer on every event:
-`scripts/round_log.py query "..." --depth 2` and
-`scripts/round_log.py page <url> --depth 2`. Saturation stops are
-events: `scripts/round_log.py event saturation "branch X saturated
-at depth 2" --depth 2 --category X`. The summary reports
-`max_depth_reached`, `events_by_depth`, and `saturation_stops`.
+Log the tree, and the summary computes the depth:
+
+```text
+event mode full --target-depth 2
+event category "shape"
+event category "position"
+event category "straight" --parent "shape"
+event saturation "one axis, no subtypes" --category "position"
+```
+
+`computed_depth` is the deepest layer with nothing owed at or above
+it. `deepest_branch` is the longest single branch. `depth_result` is
+`reached`, `incomplete`, or `stopped early: nothing left to split`.
+`depth_open_branches` names each category still to search or split,
+and `category_tree` lists them all with layer, parent, and status.
+
+Limit: the agent types the parent names. The check proves the tree is
+complete and searched, not that a subcategory belongs to its parent.
 The Phase 4 report states layers reached per category, where
 saturation stopped each branch, and provisional count per layer.
 

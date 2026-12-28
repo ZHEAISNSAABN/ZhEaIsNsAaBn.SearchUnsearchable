@@ -4,6 +4,23 @@ SearchUnsearchable, a taxonomy-first search skill for AI agents.
 Versions before public release; dates are when each version was adopted
 in real research rounds.
 
+## 2.5.0 (unreleased)
+
+- Depth now means subcategories of the category above, for every
+  category. A real round of ten side-by-side topics, numbered 1 to 10,
+  had passed as depth 10; it now scores 1 and fails.
+- `event category "<sub>" --parent "<category>"` builds the tree and
+  sets the layer. `--target-depth` on the mode event declares the
+  depth. `event out_of_scope` closes a category by name.
+- The summary reports `category_tree`, `deepest_branch`,
+  `depth_result`, and `depth_open_branches`. Relations add no depth.
+- Pages carry the category they were opened for, from the recorder too.
+- `round_log.py` writes to `SEARCH_UNSEARCHABLE_ROUND_LOG` when set, as
+  the hooks do, and says so when a mode lands in a file the hooks do
+  not watch.
+- Behaviour change: a round attested as 2.5.0 or later must log its
+  categories to claim any depth above 1. Older logs keep their result.
+
 ## 2.4.1 (unreleased)
 
 - Typed query copies beside signed recorder queries no longer inflate
