@@ -58,7 +58,7 @@ BATCH_QUERY_WINDOW_SECONDS = 1.0
 BATCH_PAGE_WINDOW_SECONDS = 0.2
 SOFT_CAP_DEPTH = 4
 MEDIAN_WORDS_CEILING = 6
-SKILL_VERSION = "2.4.0"
+SKILL_VERSION = "2.4.1"
 PAGE_METHODS = ("extract_page", "host_fetch", "browser_load")
 ENFORCEMENT_MODES = ("none", "hook")
 UNIFORM_SPACING_MIN_GAPS = 5
@@ -719,6 +719,23 @@ def hook_problems(queries: list[dict[str, object]],
     return problems
 
 
+def duplicate_query_problems(queries: list[dict[str, object]],
+                             signed: list[dict[str, object]]) -> list[str]:
+    """Typed queries beside signed recorder queries are duplicates.
+
+    The recorder already wrote every host search it saw. A model-typed
+    copy of the same work must not inflate searches, executed counts,
+    categories, or depth; it is named here and excluded from counts.
+    """
+    if not signed:
+        return []
+    signed_ids = {id(q) for q in signed}
+    return [f"duplicate typed query {i}: signed recorder evidence is "
+            "present, typed copy excluded from counts"
+            for i, q in enumerate(queries, start=1)
+            if id(q) not in signed_ids]
+
+
 def depth_evidence(queries: list[dict[str, object]],
                    opened_pages: list[dict[str, object]],
                    notes: list[dict[str, object]],
@@ -776,19 +793,31 @@ def summarize(events: list[dict[str, object]],
                     and normalize_event(e).get("kind") in PARENT_INHERITED_KINDS]
     queries = [e for e in events if e.get("type") == "query"]
     pages = [e for e in events if e.get("type") == "page"]
+    notes = [e for e in events if e.get("type") == "event"]
+    inherited_notes = notes + [n for n in parent_notes
+                               if n.get("kind") not in {x.get("kind") for x in notes}]
+    attested_version, expected_version, version_stale, enforcement, attest_issues = attestation_problems(inherited_notes)
+    key = load_key()
+    signed_queries = [q for q in queries if is_hook_signed(q, key)]
+    duplicate_problems = (duplicate_query_problems(queries, signed_queries)
+                          if enforcement == "hook" else [])
+    counted_queries = signed_queries if duplicate_problems else queries
+    counted_ids = {id(q) for q in counted_queries}
+    duplicate_queries = [q for q in queries if id(q) not in counted_ids] \
+        if duplicate_problems else []
+    duplicate_ids = {id(q) for q in duplicate_queries}
+    counted_events = [e for e in events if id(e) not in duplicate_ids]
     word_counts = [words if isinstance((words := e.get("words")), int)
-                   else len(str(e.get("query", "")).split()) for e in queries]
+                   else len(str(e.get("query", "")).split())
+                   for e in counted_queries]
     stamps = sorted(parse_timestamp(str(e["at"])) for e in events if e.get("at"))
     elapsed = (stamps[-1] - stamps[0]).total_seconds() if len(stamps) >= 2 else 0
     depths = [d for e in events if isinstance((d := e.get("depth")), int)]
     by_depth: dict[str, int] = {}
     for depth in depths:
         by_depth[str(depth)] = by_depth.get(str(depth), 0) + 1
-    notes = [e for e in events if e.get("type") == "event"]
-    inherited_notes = notes + [n for n in parent_notes
-                               if n.get("kind") not in {x.get("kind") for x in notes}]
     stuffed = sum(
-        1 for query, count in zip(queries, word_counts, strict=True)
+        1 for query, count in zip(counted_queries, word_counts, strict=True)
         if (is_stuffed(str(query["query"])) if query.get("query")
             else count >= STUFFED_MIN_WORDS))
     opened = sum(1 for e in pages if e.get("status") == "opened")
@@ -797,21 +826,20 @@ def summarize(events: list[dict[str, object]],
     overrides = sum(1 for e in notes if e.get("kind") == "depth_override")
     median = statistics.median(word_counts) if word_counts else 0
     problems = integrity_problems(events)
-    batch = batch_problems(events)
-    exec_problems = execution_problems(queries)
-    executed = len(queries) - len(exec_problems)
-    categories = sorted({str(e.get("category")) for e in events
+    batch = batch_problems(counted_events)
+    exec_problems = execution_problems(counted_queries)
+    executed = len(counted_queries) - len(exec_problems)
+    categories = sorted({str(e.get("category")) for e in counted_events
                          if str(e.get("category", "")).strip()})
     relations = sum(1 for e in notes if e.get("kind") == "relation")
     asserted_depth = max(depths) if depths else 0
     evidence_depth = depth_evidence(
-        queries, [e for e in pages if e.get("status") == "opened"],
+        counted_queries, [e for e in pages if e.get("status") == "opened"],
         notes, parent_events or [])
     depth_override_missing = asserted_depth > SOFT_CAP_DEPTH and overrides == 0
     depth_provisional = asserted_depth > evidence_depth or depth_override_missing
     required_scripts, evidenced_scripts, missing_scripts = script_evidence(
-        events, queries, pages, notes)
-    attested_version, expected_version, version_stale, enforcement, attest_issues = attestation_problems(inherited_notes)
+        counted_events, counted_queries, pages, notes)
     invocation_id, invocation_ids, invocation_issues = invocation_problems(events)
     opened_pages = [e for e in pages if e.get("status") == "opened"]
     host_fetch_pages = sum(1 for e in opened_pages
@@ -825,8 +853,7 @@ def summarize(events: list[dict[str, object]],
     page_ceiling = ("supported" if opened_pages and
                     host_fetch_pages + browser_load_pages == len(opened_pages)
                     else "verified")
-    intake_issues = intake_problems(queries)
-    key = load_key()
+    intake_issues = intake_problems(counted_queries)
     hook_issues = (hook_problems(queries, pages, key)
                    if enforcement == "hook" else [])
     mode, mode_history, mode_issues = mode_evidence(inherited_notes)
@@ -835,6 +862,7 @@ def summarize(events: list[dict[str, object]],
         exec_problems or batch or depth_provisional or missing_scripts
         or attest_issues or intake_issues or sections_issues
         or invocation_issues or page_method_issues or hook_issues
+        or duplicate_problems
         or mode_issues or enforcement == "none" or mode == "skip"
         or any(n.get("kind") == "provisional" for n in notes))
     audience, human_summary_present, conclusions_status, \
@@ -859,22 +887,23 @@ def summarize(events: list[dict[str, object]],
         "pages_opened_or_gap_named": opened > 0 or gaps_named > 0,
         "depth_override_recorded": overrides > 0 or not depths
         or max(depths) <= SOFT_CAP_DEPTH,
-        "execution_evidence": not exec_problems and bool(queries),
+        "execution_evidence": not exec_problems and bool(counted_queries),
         "computed_depth_evidence": not depth_provisional,
         "not_batch_written": not batch,
         "required_scripts_evidence": not missing_scripts,
         "presentation_contract": not presentation_issues,
         "skill_version_attestation": not attest_issues,
-        "intake_gate_evidence": not intake_issues and bool(queries),
+        "intake_gate_evidence": not intake_issues and bool(counted_queries),
         "core_sections_read": not sections_issues,
         "human_conclusion": not audience_issues,
         "invocation_id_evidence": not invocation_issues and bool(events),
         "enforcement_declared": enforcement in ENFORCEMENT_MODES,
         "page_method_labelled": not page_method_issues,
         "hook_evidence_source": not hook_issues,
+        "no_typed_duplicate_queries": not duplicate_problems,
     }
     return {
-        "all_floors_pass": all(floors.values()) and len(queries) > 0,
+        "all_floors_pass": all(floors.values()) and len(counted_queries) > 0,
         "depth_overrides": overrides,
         "soft_cap_exceeded": bool(depths) and max(depths) > SOFT_CAP_DEPTH,
         "compliance_floors": floors,
@@ -882,8 +911,11 @@ def summarize(events: list[dict[str, object]],
         "events_by_depth": by_depth,
         "saturation_stops": sum(1 for e in notes if e.get("kind") == "saturation"),
         "notifications": len(notes),
-        "searches": len(queries),
+        "searches": len(counted_queries),
         "logged_queries": len(queries),
+        "signed_queries": len(signed_queries),
+        "duplicate_typed_queries": len(duplicate_queries),
+        "duplicate_query_problems": duplicate_problems,
         "executed_queries": executed,
         "unexecuted_queries": len(exec_problems),
         "execution_problems": exec_problems,
@@ -911,7 +943,7 @@ def summarize(events: list[dict[str, object]],
         "expected_skill_version": expected_version,
         "skill_version_stale": version_stale,
         "attestation_problems": attest_issues,
-        "queries_with_intake_gate": len(queries) - len(intake_issues),
+        "queries_with_intake_gate": len(counted_queries) - len(intake_issues),
         "intake_problems": intake_issues,
         "core_sections": list(CORE_SECTIONS),
         "sections_read": sections_read,
@@ -927,7 +959,7 @@ def summarize(events: list[dict[str, object]],
         "host_fetch_pages": host_fetch_pages,
         "browser_load_pages": browser_load_pages,
         "hook_evidence_problems": hook_issues,
-        "typed_queries": sum(1 for q in queries if not is_hook_signed(q, key)),
+        "typed_queries": len(queries) - len(signed_queries),
         "unsigned_pages": sum(1 for p in opened_pages
                               if not is_hook_signed(p, key)),
         "page_evidence_ceiling": page_ceiling,
@@ -942,8 +974,8 @@ def summarize(events: list[dict[str, object]],
         "query_word_counts": word_counts,
         "integrity_problems": problems,
         "stuffed_count": stuffed,
-        "image_chart_searches": sum(1 for e in queries if e.get("kind") in ("image", "chart")),
-        "delegated_searches": sum(1 for e in queries if e.get("delegated")),
+        "image_chart_searches": sum(1 for e in counted_queries if e.get("kind") in ("image", "chart")),
+        "delegated_searches": sum(1 for e in counted_queries if e.get("delegated")),
         "pages_opened": opened,
         "pages_blocked": sum(1 for e in pages if e.get("status") == "blocked"),
         "max_retry_after_seconds": max(
@@ -1135,12 +1167,25 @@ def warn_if_provisional(command: str, result: dict[str, object]) -> None:
               "the model or carries provisional claims", file=sys.stderr)
 
 
+def guard_typed_query_append(path: Path) -> None:
+    """Refuse a typed query once signed recorder evidence exists."""
+    if not path.exists():
+        return
+    key = load_key()
+    if any(e.get("type") == "query" and is_hook_signed(e, key)
+           for e in read_events(path)):
+        raise RoundLogError(
+            "typed query refused: signed hook_recorder queries already "
+            "record this round; a typed copy would duplicate searches")
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the round log CLI."""
     args = build_parser().parse_args(argv)
     path = _log_path(args)
     try:
         if args.command == "query":
+            guard_typed_query_append(path)
             if args.results is not None and args.results < 0:
                 raise RoundLogError("results count cannot be negative")
             stamp = _timestamp(args)

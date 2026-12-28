@@ -246,7 +246,7 @@ hooks keep one sequence.
 Page methods: extract_page, host_fetch, browser_load (supported
 ceiling, extract_page not required). Query source hook_recorder
 required in enforcement hook mode; typed queries fail
-hook_evidence_source, summary typed_queries/hook_evidence_problems,
+hook_evidence_source and no_typed_duplicate_queries, summary signed_queries/typed_queries/duplicate_typed_queries/duplicate_query_problems/hook_evidence_problems; in hook mode with signed recorder queries, searches/executed count signed queries only and typed copies are excluded,
 browser_load_pages. PreToolUse query_gate_hook denies stuffed
 before search; PostToolUse recorder_hook writes counts from tool
 responses. Floors block delivery: all_floors_pass false blocks

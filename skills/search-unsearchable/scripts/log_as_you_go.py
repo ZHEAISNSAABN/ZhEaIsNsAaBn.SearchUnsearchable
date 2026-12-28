@@ -33,6 +33,10 @@ check_depth = cast(
     "Callable[[int, bool], int]",
     importlib.import_module("round_log").check_depth,
 )
+guard_typed_query_append = cast(
+    "Callable[[Path], None]",
+    importlib.import_module("round_log").guard_typed_query_append,
+)
 
 
 is_stuffed = cast(
@@ -85,6 +89,11 @@ def main(argv: list[str] | None = None) -> int:
         print(str(error), file=sys.stderr)
         return 1
     if args.command == "query":
+        try:
+            guard_typed_query_append(Path(args.file))
+        except Exception as error:  # RoundLogError from sibling module
+            print(str(error), file=sys.stderr)
+            return 1
         if args.results < 0:
             print("results count cannot be negative", file=sys.stderr)
             return 1
