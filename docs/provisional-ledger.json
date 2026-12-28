@@ -6,7 +6,7 @@
     "source_url": "docs/calibration-2026-12-23.md",
     "status": "provisional",
     "owner": "SearchUnsearchable",
-    "clear_condition": "Relabelled golden set version (case 17 corrected before sweep); sweep on reporting set not used for tuning",
+    "clear_condition": "Sweep on a reporting set not used for tuning (case 17 relabelled 2026-12-28)",
     "due_date": "2027-01-23",
     "created": "2026-12-22T00:00:00+00:00",
     "note": "Sweep 2026-12-23 best 0.6. Second labeller blind pass 2026-12-23: stuffed agreement 17/18, needs-model 15/18, adjudications in docs/calibration-second-labeller-2026-12-23.md. Supported, not cleared."

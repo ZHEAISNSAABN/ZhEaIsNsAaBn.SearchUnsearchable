@@ -1,7 +1,7 @@
 name: SlopThreshold
 
 # SlopThreshold adoption gate for the code in this repository
-# (scripts/ and tests/). Installs the pinned PyPI release and runs
+# (scripts/, tests/, and the shipped scripts under skills/). Installs the pinned PyPI release and runs
 # zh check. metrics/health are network-dependent and drift needs a
 # SonarQube token, so those three are skipped in CI, matching the
 # house workflow pattern.
@@ -11,11 +11,15 @@ name: SlopThreshold
     branches: [Dev, UAT, Prod]
     paths:
       - 'scripts/**'
+      - 'skills/**'
+      - 'hooks/**'
       - 'tests/**'
       - '.github/workflows/slopthreshold.yml'
   pull_request:
     paths:
       - 'scripts/**'
+      - 'skills/**'
+      - 'hooks/**'
       - 'tests/**'
       - '.github/workflows/slopthreshold.yml'
   workflow_dispatch:
@@ -44,7 +48,7 @@ jobs:
         run: python -m pip install slopthreshold==2.6.1
 
       - name: Ruff
-        run: python -m pip install ruff && ruff check scripts tests
+        run: python -m pip install -r requirements-tools.txt && ruff check .
 
       - name: Unit tests
         run: python -m unittest discover -s tests -v

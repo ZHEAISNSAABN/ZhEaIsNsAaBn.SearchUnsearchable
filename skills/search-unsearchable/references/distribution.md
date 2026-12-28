@@ -11,8 +11,10 @@ Every distributed copy carries, in SKILL.md frontmatter and body:
 - `origin`: canonical repository URL.
 - `version`: semantic version of the skill content.
 - `content_hash`: hash of the skill bundle, filled at packaging
-  time; `placeholder-filled-at-packaging` in the source tree is a
-  defect in a distributed copy.
+  time. `placeholder-filled-at-packaging` is normal in a plugin or
+  git install, where the commit is the identity, and a defect in a
+  bundle zip. `scripts/verify_copy.py` checks a zip or unpacked copy;
+  a match shows completeness, and the release SHA-256 shows origin.
 - `tombstone`: absent while live; when deprecated, the stamp gains
   `tombstone: <date> superseded-by <origin or none>` and the body
   opens with that notice, so any copy that is ever re-read announces
@@ -49,7 +51,7 @@ treat claims from it as provisional until reinstalled from origin.
 
 Recommendation: bundle fetch plus public repository fetch are the
 primary channels. They need no signup, no review gate, and the
-identity stamp makes every copy verifiable. Marketplace or
+stamp (bundle) or the commit (git) identifies each copy. Marketplace or
 directory submission happens only on a trigger: measured demand
 from that host's users, or a consumer that can only install
 through that channel. No channel auto-publishes; a Prod merge is

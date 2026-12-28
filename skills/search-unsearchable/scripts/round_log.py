@@ -4,7 +4,7 @@ Counts reconstructed after a round are estimates wearing a costume.
 This script appends each query and page event to a JSONL file as it
 happens, with a timestamp, so the counted diagnostic at the end of
 the round is computed from the record: searches run, median query
-words, stuffed-query count (eight or more words), pages opened, and
+words, stuffed-query count (query_intake rule), pages opened, and
 elapsed time from the first to the last event.
 
 Standard library only. Default log: ./round-log.jsonl
@@ -13,16 +13,34 @@ Standard library only. Default log: ./round-log.jsonl
 from __future__ import annotations
 
 import argparse
+import hashlib
+import hmac
+import importlib
 import json
+import os
+import secrets
 import statistics
 import sys
 import time
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+is_stuffed = cast(
+    "Callable[[str], bool]",
+    importlib.import_module("query_intake").is_stuffed,
+)
 
 DEFAULT_LOG = Path("round-log.jsonl")
-STUFFED_MIN_WORDS = 8
+STUFFED_MIN_WORDS = 8  # only for old events that carry no query text
+KEY_ENV = "SEARCH_UNSEARCHABLE_KEY_FILE"
+LOCK_TIMEOUT_SECONDS = 10.0
 QUERY_KINDS = ("text", "image", "chart")
 PAGE_STATUSES = ("opened", "blocked", "snippet")
 EVENT_KINDS = ("phase", "gap", "provisional", "blocked", "saturation",
@@ -38,7 +56,7 @@ BATCH_QUERY_WINDOW_SECONDS = 1.0
 BATCH_PAGE_WINDOW_SECONDS = 0.2
 SOFT_CAP_DEPTH = 4
 MEDIAN_WORDS_CEILING = 6
-SKILL_VERSION = "2.3.8"
+SKILL_VERSION = "2.3.9"
 PAGE_METHODS = ("extract_page", "host_fetch", "browser_load")
 ENFORCEMENT_MODES = ("none", "hook")
 UNIFORM_SPACING_MIN_GAPS = 5
@@ -114,7 +132,73 @@ def parse_timestamp(value: str) -> datetime:
     return parsed
 
 
-def append_event(path: Path, event: dict[str, object]) -> dict[str, object]:
+def key_path() -> Path:
+    """Recorder key file: outside the log, never inside the project."""
+    configured = os.environ.get(KEY_ENV)
+    return (Path(configured) if configured
+            else Path.home() / ".search-unsearchable" / "recorder.key")
+
+
+def load_key(create: bool = False) -> bytes | None:
+    """Read the recorder key; only the recorder hook creates one."""
+    path = key_path()
+    if create and not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            handle = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            pass
+        else:
+            with os.fdopen(handle, "w", encoding="ascii") as stream:
+                stream.write(secrets.token_hex(32))
+    try:
+        return path.read_bytes().strip() or None
+    except OSError:
+        return None
+
+
+def sign_event(event: dict[str, object], key: bytes) -> str:
+    """HMAC over every field except the signature itself."""
+    body = {k: v for k, v in event.items() if k != "sig"}
+    text = json.dumps(body, sort_keys=True, ensure_ascii=False)
+    return hmac.new(key, text.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def is_hook_signed(event: dict[str, object], key: bytes | None) -> bool:
+    """True when the recorder hook on this machine wrote this event.
+
+    Tamper-evident, not tamper-proof: an agent that can read the key
+    file can sign. It stops typed `source` labels passing as evidence.
+    """
+    if key is None or event.get("source") != "hook_recorder":
+        return False
+    return hmac.compare_digest(str(event.get("sig") or ""),
+                               sign_event(event, key))
+
+
+@contextmanager
+def log_lock(path: Path) -> Iterator[None]:
+    """Serialise writers: parallel tool calls run parallel hooks."""
+    lock = path.with_suffix(".jsonl.lock")
+    deadline = time.monotonic() + LOCK_TIMEOUT_SECONDS
+    while True:
+        try:
+            os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            break
+        except (FileExistsError, PermissionError) as error:
+            if time.monotonic() > deadline:
+                raise RoundLogError(
+                    f"round log is locked; remove {lock} if no writer "
+                    "is running") from error
+            time.sleep(0.02)
+    try:
+        yield
+    finally:
+        lock.unlink(missing_ok=True)
+
+
+def append_event(path: Path, event: dict[str, object],
+                 sign_key: bytes | None = None) -> dict[str, object]:
     """Append one event as a JSON line, creating parent folders.
 
     Write containment: the round log writes only its declared file
@@ -122,7 +206,16 @@ def append_event(path: Path, event: dict[str, object]) -> dict[str, object]:
     """
     if path.suffix != ".jsonl":
         raise RoundLogError(f"round log path must end .jsonl, got {path}")
-    event = normalize_event(event)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        raise RoundLogError(f"cannot write round log {path}: {error}") from error
+    with log_lock(path):
+        return _append_locked(path, normalize_event(event), sign_key)
+
+
+def _append_locked(path: Path, event: dict[str, object],
+                   sign_key: bytes | None) -> dict[str, object]:
     existing = read_events(path)
     # invocation_id is generated per log file, never typed: the first
     # append mints it, every later event inherits it, and any caller-
@@ -134,7 +227,8 @@ def append_event(path: Path, event: dict[str, object]) -> dict[str, object]:
     event = {**event, "invocation_id": invocation_id}
     if "seq" not in event:
         event = {**event, "seq": len(existing) + 1}
-    path.parent.mkdir(parents=True, exist_ok=True)
+    if sign_key is not None:
+        event = {**event, "sig": sign_event(event, sign_key)}
     try:
         with path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(event, ensure_ascii=False) + "\n")
@@ -310,13 +404,16 @@ def depth_thresholds(depth: int) -> tuple[int, int, int]:
 
 
 def computed_depth(executed_queries: int, categories: int,
-                   pages_opened: int, relations: int) -> int:
+                   pages_opened: int, relations: int,
+                   layers: set[int] | None = None) -> int:
     """Depth supported by evidence, never by a typed depth field.
 
     Layer 1 needs executed search or an opened page. Deeper layers
     scale without a cap (see depth_thresholds), so an approved
     depth-8 or depth-10 round can pass on evidence instead of
-    structurally failing at 4.
+    structurally failing at 4. When layers is given, each layer must
+    also hold an executed query: eight flat categories at layer 1 are
+    a wide round, not a deep one.
     """
     if not executed_queries and not pages_opened:
         return 0
@@ -324,7 +421,8 @@ def computed_depth(executed_queries: int, categories: int,
     while True:
         need_categories, need_pages, need_relations = depth_thresholds(depth + 1)
         if (categories >= need_categories and pages_opened >= need_pages
-                and relations >= need_relations):
+                and relations >= need_relations
+                and (layers is None or depth + 1 in layers)):
             depth += 1
         else:
             return depth
@@ -531,6 +629,9 @@ def intake_problems(queries: list[dict[str, object]]) -> list[str]:
             "passed", "pass", "ok", "exit_0", "0") or query.get("intake_gate_exit") == 0
         if not recorded:
             problems.append(f"query {index} missing intake_gate evidence")
+        elif is_stuffed(str(query.get("query") or "")):
+            problems.append(f"query {index} claims intake_gate passed but "
+                            "query_intake calls it stuffed")
     return problems
 
 
@@ -553,6 +654,53 @@ def sections_problems(notes: list[dict[str, object]]) -> tuple[list[str], list[s
     unread = [s for s in CORE_SECTIONS if s not in read]
     problems = [f"core sections unread: {', '.join(unread)}"] if unread else []
     return read, unread, problems
+
+
+def hook_problems(queries: list[dict[str, object]],
+                  pages: list[dict[str, object]],
+                  key: bytes | None) -> list[str]:
+    """Hook mode: searches and host page opens need recorder signatures.
+
+    extract_page runs in a shell, which no search hook sees, so those
+    pages stay model-typed and are counted in unsigned_pages instead.
+    """
+    if key is None:
+        return ["recorder key not found: hook evidence cannot be verified "
+                "on this machine"]
+    problems = [f"query {i} has no valid hook_recorder signature"
+                for i, q in enumerate(queries, start=1)
+                if not is_hook_signed(q, key)]
+    problems += [f"page {i} has no valid hook_recorder signature"
+                 for i, p in enumerate(pages, start=1)
+                 if p.get("status") == "opened"
+                 and p.get("method") in ("host_fetch", "browser_load")
+                 and not is_hook_signed(p, key)]
+    return problems
+
+
+def depth_evidence(queries: list[dict[str, object]],
+                   opened_pages: list[dict[str, object]],
+                   notes: list[dict[str, object]],
+                   parent_events: list[dict[str, object]]) -> int:
+    """Computed depth from distinct evidence and the layers searched.
+
+    A branch log starts below its parent, so the parent's executed
+    layers count as reached; its categories and pages do not.
+    """
+    executed = [q for q in queries if not execution_problems([q])]
+    parents = [normalize_event(e) for e in parent_events]
+    layers = {d for q in [*executed,
+                          *(p for p in parents if p.get("type") == "query"
+                            and not execution_problems([p]))]
+              if isinstance((d := q.get("depth", 1)), int)}
+    return computed_depth(
+        len(executed),
+        len({str(q["category"]).strip().lower() for q in executed
+             if str(q.get("category") or "").strip()}),
+        len({str(p.get("url")) for p in opened_pages}),
+        len({str(n.get("message")) for n in notes
+             if n.get("kind") == "relation"}),
+        layers)
 
 
 def verify_claimed_summary(events: list[dict[str, object]],
@@ -598,7 +746,10 @@ def summarize(events: list[dict[str, object]],
     notes = [e for e in events if e.get("type") == "event"]
     inherited_notes = notes + [n for n in parent_notes
                                if n.get("kind") not in {x.get("kind") for x in notes}]
-    stuffed = sum(1 for count in word_counts if count >= STUFFED_MIN_WORDS)
+    stuffed = sum(
+        1 for query, count in zip(queries, word_counts, strict=True)
+        if (is_stuffed(str(query["query"])) if query.get("query")
+            else count >= STUFFED_MIN_WORDS))
     opened = sum(1 for e in pages if e.get("status") == "opened")
     gaps_named = sum(1 for e in pages if e.get("status") in ("blocked", "snippet")) + sum(
         1 for e in notes if e.get("kind") in ("gap", "blocked"))
@@ -612,7 +763,9 @@ def summarize(events: list[dict[str, object]],
                          if str(e.get("category", "")).strip()})
     relations = sum(1 for e in notes if e.get("kind") == "relation")
     asserted_depth = max(depths) if depths else 0
-    evidence_depth = computed_depth(executed, len(categories), opened, relations)
+    evidence_depth = depth_evidence(
+        queries, [e for e in pages if e.get("status") == "opened"],
+        notes, parent_events or [])
     depth_override_missing = asserted_depth > SOFT_CAP_DEPTH and overrides == 0
     depth_provisional = asserted_depth > evidence_depth or depth_override_missing
     required_scripts, evidenced_scripts, missing_scripts = script_evidence(
@@ -632,10 +785,8 @@ def summarize(events: list[dict[str, object]],
                     host_fetch_pages + browser_load_pages == len(opened_pages)
                     else "verified")
     intake_issues = intake_problems(queries)
-    hook_issues = ([f"query {i} typed by model in hook mode; "
-                    "only hook_recorder evidence counts"
-                    for i, q in enumerate(queries, start=1)
-                    if str(q.get("source") or "") != "hook_recorder"]
+    key = load_key()
+    hook_issues = (hook_problems(queries, pages, key)
                    if enforcement == "hook" else [])
     sections_read, sections_unread, sections_issues = sections_problems(inherited_notes)
     evidence_provisional = bool(
@@ -731,7 +882,9 @@ def summarize(events: list[dict[str, object]],
         "host_fetch_pages": host_fetch_pages,
         "browser_load_pages": browser_load_pages,
         "hook_evidence_problems": hook_issues,
-        "typed_queries": len(hook_issues),
+        "typed_queries": sum(1 for q in queries if not is_hook_signed(q, key)),
+        "unsigned_pages": sum(1 for p in opened_pages
+                              if not is_hook_signed(p, key)),
         "page_evidence_ceiling": page_ceiling,
         "page_method_problems": page_method_issues,
         "uniform_spacing_dodge": any(
@@ -928,6 +1081,13 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def warn_if_provisional(command: str, result: dict[str, object]) -> None:
+    """Exit 0 means the floors passed, not that the round is evidenced."""
+    if command == "check" and result["provisional_consequence"]:
+        print("FLOORS PASS, ROUND STILL PROVISIONAL: the evidence is typed by "
+              "the model or carries provisional claims", file=sys.stderr)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the round log CLI."""
     args = build_parser().parse_args(argv)
@@ -1012,6 +1172,7 @@ def main(argv: list[str] | None = None) -> int:
             print("COMPLIANCE FLOORS FAILED: round is provisional until "
                   "floors pass or gaps are named", file=sys.stderr)
             return 2
+        warn_if_provisional(args.command, result)
         return 0
     except RoundLogError as error:
         print(str(error), file=sys.stderr)

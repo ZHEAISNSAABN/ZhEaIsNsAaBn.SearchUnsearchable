@@ -70,7 +70,12 @@ not a bug.
 ## Safety rules
 
 - robots.txt is respected for fetched URLs, with an honest user
-  agent naming this project.
+  agent naming this project. If it cannot be checked, the page is not
+  fetched.
+- `confidence` rests on word count and known bot-check phrases. High
+  means text was extracted, not that it is the right text.
+- Encoding follows the byte order mark, the HTTP charset, then the
+  page's meta tag, so non-UTF-8 pages such as windows-1256 decode.
 - Responses are time-capped and size-capped. Hosts resolving to
   private, loopback, or other non-global addresses are refused.
 - No login, paywall, or rate-limit bypass is attempted. A blocked
@@ -99,8 +104,9 @@ count, tables retained on taxonomy pages. Trafilatura rescued the
 two fallback failures on re-run, so install it as the normal core;
 fallback alone is a safety net. Author and date metadata returned 0 of 22 in the trial and remain
 best-effort from meta tags and JSON-LD. Not yet verified: the
-wrapper fetch and robots path on a normal network (sandbox proxy
-DNS tripped the non-global guard on 22 of 22 pages). The rendered
+wrapper fetch and robots path on the open web (sandbox proxy
+DNS tripped the non-global guard on 22 of 22 pages); it is tested
+against a local server only. The rendered
 layer trials and the drop decision are recorded in
 docs/extraction-trial-2026-12-22.md.
 
