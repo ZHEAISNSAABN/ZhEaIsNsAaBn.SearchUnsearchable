@@ -1,5 +1,5 @@
 {
-  "description": "Deny stuffed searches and record search evidence while a SearchUnsearchable round is active.",
+  "description": "Arm on skill load, deny search until a mode is declared, deny stuffed searches, and record search evidence while a round is active.",
   "hooks": {
     "PreToolUse": [
       {
@@ -8,6 +8,16 @@
           {
             "type": "command",
             "command": "sh \"${CLAUDE_PLUGIN_ROOT}/skills/search-unsearchable/scripts/hooks/run_hook.sh\" query_gate_hook.py --round-only",
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "matcher": "Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/skills/search-unsearchable/scripts/hooks/run_hook.sh\" arm_hook.py",
             "timeout": 15
           }
         ]
@@ -32,6 +42,18 @@
           {
             "type": "command",
             "command": "sh \"${CLAUDE_PLUGIN_ROOT}/skills/search-unsearchable/scripts/hooks/run_hook.sh\" recorder_hook.py --round-only",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "UserPromptExpansion": [
+      {
+        "matcher": "^(.*:)?search-unsearchable$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/skills/search-unsearchable/scripts/hooks/run_hook.sh\" arm_hook.py",
             "timeout": 15
           }
         ]
