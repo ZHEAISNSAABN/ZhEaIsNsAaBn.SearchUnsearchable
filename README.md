@@ -12,9 +12,8 @@ relations between categories, and ends with a coverage gate and a
 counted diagnostic. If your agent has ever designed from one case
 while a whole classification chart existed, this skill is the fix.
 
-> Status: public, MIT licensed. Version 2.3.9;
-> the marketplace may pin an earlier release, so check the version
-> it lists.
+> Status: public, MIT licensed. Version 2.3.9, pinned in the
+> marketplace to Prod commit `b31b0bf6`.
 
 ## How it works
 
@@ -241,8 +240,8 @@ for visual topics. Platform notes, each under a minute:
 
 Consumers embedding the skill (for example BrandingMaker) should
 not depend on a live clone. Each `v*` tag publishes the zip and its
-SHA-256 on the GitHub releases page. No release has been tagged yet;
-until then, build it:
+SHA-256 on the GitHub releases page; download the tagged release
+zip, or build the same bundle from a clone:
 
 ```bash
 python3 scripts/package_bundle.py --out dist
