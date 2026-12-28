@@ -18,6 +18,8 @@ cp -r skills/search-unsearchable ~/.claude/skills/
 pip install -r requirements.txt   # optional: better page extraction
 ```
 
+Declare a mode first (`round_log.py event mode light`), then search.
+
 A manual install has no hooks, so declare `--enforcement none`; rounds
 stay provisional. To add them, copy the entries from `hooks/hooks.json`
 into your Claude Code settings and replace

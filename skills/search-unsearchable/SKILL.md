@@ -1,7 +1,7 @@
 ---
 name: search-unsearchable
 origin: https://github.com/ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable
-version: 2.3.9
+version: 2.4.0
 content_hash: placeholder-filled-at-packaging
 allowed-tools: web search, page opening, image search, bundled scripts
 permissions:
@@ -36,8 +36,13 @@ whole category systems get missed.
 
 ## Trigger modes: skip, light, full
 
-Declare the mode before searching; invocation is not execution, and
-the mode plus its floors are how execution is checked.
+Declaring the mode is the first step, before attestation and before
+any search: `round_log.py event mode light` (or `skip`, `full`), run
+from the project folder with the script's full path. It starts the
+round log there.
+Invocation is not execution, and the mode plus its floors are how
+execution is checked. A new round needs its own log: rename an older
+`round-log.jsonl` first.
 
 - **Skip:** one known fact, known source, no decision rides on it.
   Short query, opened page or named gap, status label. Nothing else.
@@ -53,9 +58,11 @@ the mode plus its floors are how execution is checked.
   counted diagnostic.
 - Escalate light to full the moment a new category system, a
   contradiction between classifiers, or a money decision appears.
-  De-escalating full to light mid-round is an amendment, recorded.
+  Going lighter mid-round is an amendment, recorded with `--reason`.
+  The latest mode event wins.
+- A skip round is always reported as provisional, never evidenced.
 
-Attestation before searching, every mode above skip: record the
+Attestation next, before searching, every mode above skip: record the
 loaded skill version against the expected latest version and the
 enforcement label (`round_log.py event attestation "loaded"
 --skill-version <loaded> --expected-version <latest>
@@ -692,10 +699,21 @@ N categories, N opened pages, and N-2 verified relations (depth 8:
 with a recorded `depth_override`; without the override it stays
 provisional however much evidence exists.
 
-## Hook enforcement (2.3.9)
+## Hook enforcement (2.4.0)
 
-A Claude Code plugin install registers both hooks already, active only
-once the round log exists: record the attestation first, then search.
+A Claude Code plugin install registers the hooks already. Loading this
+skill arms them for the session: WebSearch is denied until a mode is
+declared, and the denial prints the exact command. After that, stuffed
+queries stay denied in every mode, skip included. Loading the skill
+again asks for the mode again. A session that never loaded the skill
+is gated only while a round log written in the last six hours is in
+its folder.
+
+Limits: the hooks see only WebSearch and WebFetch. They do not see
+Chrome, connectors, or requests made from a shell, so log those pages
+and searches yourself. WebFetch is never denied, and is recorded only
+once a mode is declared. On a host without hooks, follow the same
+order by rule, with enforcement `none`: the round stays provisional.
 In hook mode do not log searches or host page opens yourself; the
 recorder does, and a typed duplicate fails `hook_evidence_source`.
 Before each layer or category, declare it with `round_log.py event

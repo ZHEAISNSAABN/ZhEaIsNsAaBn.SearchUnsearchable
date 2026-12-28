@@ -111,6 +111,11 @@ name-collision work only. Batch-written branch logs, uniform
 spacing included, fail `not_batch_written`; record through the
 recorder hook or `log_as_you_go.py` as events happen.
 
+## Mode (2.4.0)
+
+Report `mode` from the summary: skip, light, full, or undeclared for
+logs older than 2.4.0. A skip round is never evidenced.
+
 ## Hook evidence (2.3.9)
 
 Page methods: extract_page, host_fetch, browser_load (supported
