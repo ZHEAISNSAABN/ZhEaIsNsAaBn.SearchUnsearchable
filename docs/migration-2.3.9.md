@@ -61,17 +61,12 @@ selection is unit-tested with simulated PATH setups only.
 
 ## Promotion checklist (owner)
 
-1. Merge the stacked blocker PR, then PR #23 into Dev.
-2. Promote Dev to UAT to Prod with the usual merge taps; sync the
-   installed copy from Prod.
-3. Store pin: the marketplace catalog still pins 2.3.6. It cannot
-   pin 2.3.9 before the merged Prod commit exists. After Prod,
-   open the store entry PR pinning 2.3.9 to the full Prod SHA,
-   closing the stale-pin gap in the same train.
-4. Notify consumers (BrandingMaker naming/logo, Publish skills)
-   with this packet before the store promotion lands.
-5. Release bundle: the first `v*` tag is the first real run of
-   the release workflow. Dry-run evidence (local package build,
-   verify, SHA-256) is in the stacked PR; treat the first tag as
-   a test and check the published zip and checksum before
-   announcing it.
+Done 2026-12-28: stacked blocker PR and PR #23 merged, promoted
+Dev to UAT to Prod (`b31b0bf6c04d860920d2ed4dd6c0a9965668c276`),
+installed copy synced from Prod, marketplace catalog pins 2.3.9 to
+that Prod commit, consumers notified with this packet.
+
+Remaining: tag `v2.3.9` on the Prod commit after this text fix
+promotes, then check the published zip and SHA-256 before
+announcing it; the first `v*` tag is the first real run of the
+release workflow. The live Windows session above is still owed.
