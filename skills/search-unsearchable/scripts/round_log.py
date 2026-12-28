@@ -47,7 +47,9 @@ EVENT_KINDS = ("phase", "gap", "provisional", "blocked", "saturation",
                "depth_offer", "depth_override", "note", "category",
                "relation", "script", "decision", "presentation",
                "attestation", "sections_read", "audience", "human_summary",
-               "human_summary_opt_out", "vocabulary_orbit", "parent_log")
+               "human_summary_opt_out", "vocabulary_orbit", "parent_log",
+               "mode")
+MODES = ("skip", "light", "full")  # lightest first
 PRESENTATION_MODES = ("native_picker", "plain_fallback")
 AUDIENCES = ("human", "ai_consumer")
 CONCLUSION_STATUSES = ("verified", "supported", "provisional")
@@ -56,7 +58,7 @@ BATCH_QUERY_WINDOW_SECONDS = 1.0
 BATCH_PAGE_WINDOW_SECONDS = 0.2
 SOFT_CAP_DEPTH = 4
 MEDIAN_WORDS_CEILING = 6
-SKILL_VERSION = "2.3.9"
+SKILL_VERSION = "2.4.0"
 PAGE_METHODS = ("extract_page", "host_fetch", "browser_load")
 ENFORCEMENT_MODES = ("none", "hook")
 UNIFORM_SPACING_MIN_GAPS = 5
@@ -577,6 +579,45 @@ def audience_problems(notes: list[dict[str, object]],
     return audience, present, status, opt_out, problems
 
 
+def mode_evidence(notes: list[dict[str, object]]) -> tuple[str, list[str], list[str]]:
+    """Declared mode, its history, and problems with it.
+
+    The latest mode wins. Going lighter is an amendment and needs a
+    reason. Logs older than 2.4.0 have no mode event: they read as
+    undeclared, which is reported and never failed.
+    """
+    history: list[str] = []
+    problems: list[str] = []
+    for note in notes:
+        if note.get("kind") != "mode":
+            continue
+        mode = str(note.get("mode") or note.get("message") or "").strip().lower()
+        if mode not in MODES:
+            problems.append(f"mode {mode!r} is not skip, light, or full")
+            continue
+        if (history and MODES.index(mode) < MODES.index(history[-1])
+                and not str(note.get("reason") or "").strip()):
+            problems.append(f"mode lowered from {history[-1]} to {mode} "
+                            "without a reason")
+        history.append(mode)
+    return (history[-1] if history else "undeclared"), history, problems
+
+
+def mode_fields(path: Path, kind: str, message: str, reason: str) -> dict[str, object]:
+    """Extra fields for a mode event; refuses one summarize would flag."""
+    if kind != "mode":
+        return {}
+    fields: dict[str, object] = {"kind": "mode", "mode": message.strip().lower(),
+                                 "reason": reason}
+    before = mode_evidence(read_events(path))[2]
+    problems = mode_evidence([*read_events(path), fields])[2][len(before):]
+    if problems:
+        raise RoundLogError(
+            f"{problems[0]}. Usage: event mode skip|light|full; going lighter "
+            'needs --reason "...", and a new round needs its own log file')
+    return fields
+
+
 def _version_tuple(value: object) -> tuple[int, ...] | None:
     text = str(value or "").strip().lower().lstrip("v")
     core = text.split("-", 1)[0].split("+", 1)[0]
@@ -717,7 +758,7 @@ def verify_claimed_summary(events: list[dict[str, object]],
 
 PARENT_INHERITED_KINDS = ("attestation", "sections_read", "presentation",
                           "decision", "audience", "human_summary",
-                          "human_summary_opt_out")
+                          "human_summary_opt_out", "mode")
 
 
 def summarize(events: list[dict[str, object]],
@@ -788,12 +829,13 @@ def summarize(events: list[dict[str, object]],
     key = load_key()
     hook_issues = (hook_problems(queries, pages, key)
                    if enforcement == "hook" else [])
+    mode, mode_history, mode_issues = mode_evidence(inherited_notes)
     sections_read, sections_unread, sections_issues = sections_problems(inherited_notes)
     evidence_provisional = bool(
         exec_problems or batch or depth_provisional or missing_scripts
         or attest_issues or intake_issues or sections_issues
         or invocation_issues or page_method_issues or hook_issues
-        or enforcement == "none"
+        or mode_issues or enforcement == "none" or mode == "skip"
         or any(n.get("kind") == "provisional" for n in notes))
     audience, human_summary_present, conclusions_status, \
         human_summary_opt_out, audience_issues = audience_problems(
@@ -862,6 +904,9 @@ def summarize(events: list[dict[str, object]],
         "missing_scripts": missing_scripts,
         "provisional_consequence": provisional,
         "diagnostic_status": "provisional" if provisional else "evidenced",
+        "mode": mode,
+        "mode_history": mode_history,
+        "mode_problems": mode_issues,
         "attested_skill_version": attested_version,
         "expected_skill_version": expected_version,
         "skill_version_stale": version_stale,
@@ -1019,7 +1064,9 @@ def build_parser() -> argparse.ArgumentParser:
     event = subparsers.add_parser("event", help="Record an immediate backbone notification event.")
     _add_file_argument(event)
     event.add_argument("kind", choices=EVENT_KINDS, help="Notification kind.")
-    event.add_argument("message", help="Plain-words event message.")
+    event.add_argument("message", help="Plain-words event message; for mode: skip, light, or full.")
+    event.add_argument("--reason", default="",
+                       help="Why the mode was lowered; required then.")
     event.add_argument("--depth", type=int, default=1, help="Recursion layer, default 1; above 4 needs --override.")
     event.add_argument("--category", default="", help="Category the event belongs to.")
     event.add_argument("--override", action="store_true",
@@ -1135,6 +1182,7 @@ def main(argv: list[str] | None = None) -> int:
                      "conclusions_status": args.conclusions_status,
                      "next_step": args.next_step,
                      "parent_log": args.parent_log,
+                     **mode_fields(path, args.kind, args.message, args.reason),
                      "depth": check_depth(args.depth, args.override),
                      "at": _timestamp(args)}
             print(json.dumps(append_event(path, event), ensure_ascii=False))

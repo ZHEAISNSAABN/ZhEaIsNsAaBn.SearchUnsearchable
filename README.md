@@ -12,8 +12,8 @@ relations between categories, and ends with a coverage gate and a
 counted diagnostic. If your agent has ever designed from one case
 while a whole classification chart existed, this skill is the fix.
 
-> Status: public, MIT licensed. Version 2.3.9, pinned in the
-> marketplace to Prod commit `b31b0bf6`.
+> Status: public, MIT licensed. Version 2.4.0; the
+> marketplace pins the latest promoted release.
 
 ## How it works
 
@@ -184,7 +184,8 @@ prints `STILL PROVISIONAL`, because the agent typed the evidence:
 
 <!-- sample-round -->
 ```bash
-python3 skills/search-unsearchable/scripts/round_log.py event attestation "loaded" --skill-version 2.3.9 --audience human --enforcement none
+python3 skills/search-unsearchable/scripts/round_log.py event mode light
+python3 skills/search-unsearchable/scripts/round_log.py event attestation "loaded" --skill-version 2.4.0 --audience human --enforcement none
 python3 skills/search-unsearchable/scripts/round_log.py event sections_read "core" --sections trigger_modes,presentation_contract,phase_0,phase_1,phase_2,phase_3,phase_4,phase_5,provisional_ledger,merged_intake_extraction
 python3 skills/search-unsearchable/scripts/query_intake.py "hairline types chart" --gate
 python3 skills/search-unsearchable/scripts/round_log.py event script "query_intake gate ran" --script query_intake
@@ -207,9 +208,11 @@ Add the ZhEaIsNsAaBn skills marketplace, then install the
 ```
 
 The plugin registers its hooks in [`hooks/hooks.json`](hooks/hooks.json).
-They act only while a round is active (a `round-log.jsonl` in the
-working folder, written in the last six hours), so other searches are
-left alone. They run through the skill's `scripts/hooks/run_hook.sh` launcher,
+Loading the skill, or typing its slash command, arms them for that
+session: WebSearch is denied until you declare a mode, and the denial
+prints the command. Sessions that never loaded the skill are left
+alone unless a `round-log.jsonl` written in the last six hours is in
+their folder. They run through the skill's `scripts/hooks/run_hook.sh` launcher,
 which probes for a working Python interpreter (`python3`, then
 `python`, then `py -3`; the Microsoft Store `python3` placeholder
 is skipped), so Windows setups without a real `python3` still
@@ -324,7 +327,7 @@ skills/search-unsearchable/
   scripts/log_as_you_go.py branch evidence stamped at execution time
   scripts/axis_pack_check.py axis pack depth floor
   scripts/verify_copy.py   checks a bundle or unpacked copy
-  scripts/hooks/           PreToolUse gate and PostToolUse recorder
+  scripts/hooks/           arm on load, search gate, and recorder
 hooks/hooks.json            registers those hooks for plugin installs
 adapters/                   per-platform install and tool mapping
 examples/                   worked examples
@@ -386,7 +389,7 @@ Details:
 
 ## Version
 
-2.3.9, 2026-12-28. History in [CHANGELOG.md](CHANGELOG.md).
+2.4.0, unreleased. History in [CHANGELOG.md](CHANGELOG.md).
 
 ## Licence
 

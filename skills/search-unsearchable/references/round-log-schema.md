@@ -22,7 +22,7 @@ nobody invents their own field names. A real fixture lives at
 | --- | --- |
 | `query` | `text` (default), `image`, `chart` |
 | `page` | no kind; outcome is `status` |
-| `event` | `phase`, `gap`, `provisional`, `blocked`, `saturation`, `depth_offer`, `depth_override`, `note`, `category`, `relation`, `script`, `decision`, `presentation`, `attestation`, `sections_read`, `audience`, `human_summary`, `human_summary_opt_out`, `vocabulary_orbit`, `parent_log` |
+| `event` | `phase`, `gap`, `provisional`, `blocked`, `saturation`, `depth_offer`, `depth_override`, `note`, `category`, `relation`, `script`, `decision`, `presentation`, `attestation`, `sections_read`, `audience`, `human_summary`, `human_summary_opt_out`, `vocabulary_orbit`, `parent_log`, `mode` |
 
 ## Fields
 
@@ -53,6 +53,8 @@ Every event carries `seq`, `type`, `at`, `depth`, and one
 | `intake_gate` | query | `passed` when `query_intake.py --gate` ran before this host search; required. The recorder and `log_as_you_go.py` run the rule and write `failed` for a stuffed query |
 | `source` | query, page | `hook_recorder` or `log_as_you_go`; absent when typed |
 | `sig` | query, page | HMAC-SHA256 by the recorder hook over every other field |
+| `mode` | event | `skip`, `light`, or `full`, on a `mode` event; the latest wins |
+| `reason` | event | why the mode was lowered; required when it is |
 | `skill_version` | event | loaded skill version on an `attestation` event |
 | `enforcement` | event | `none` or `hook` on an `attestation` event; none stays provisional |
 | `expected_version` | event | expected latest version on an `attestation` event |
@@ -213,6 +215,20 @@ is written (argparse strict), so a mistyped page flag drops no
 evidence silently. Branch workers record through the recorder
 hook where available, else `scripts/log_as_you_go.py`: current-time
 stamps only, no `--at` backdating, execution evidence required.
+
+## Mode and arming (2.4.0)
+
+`round_log.py event mode light` declares the mode and starts the log.
+The summary reports `mode`, `mode_history`, and `mode_problems`. Logs
+without a mode event read `undeclared`, which is shown and never
+failed, so older logs keep their result. A bad value, a mode lowered
+without a reason, or mode `skip` makes the round provisional.
+
+In a session that loaded the skill, a round is active only when the log
+holds a mode event newer than the load. Other sessions keep the older
+rule: a log written in the last six hours, or
+`SEARCH_UNSEARCHABLE_ROUND_LOG`. With that variable set, a session that
+loaded the skill still needs a mode event in the named log.
 
 ## Hook evidence (2.3.9)
 

@@ -4,6 +4,19 @@ SearchUnsearchable, a taxonomy-first search skill for AI agents.
 Versions before public release; dates are when each version was adopted
 in real research rounds.
 
+## 2.4.0 (unreleased)
+
+- Loading the skill arms the hooks for that session, by the Skill tool
+  or the typed slash command. WebSearch is then denied until a mode is
+  declared, and the denial prints the exact command.
+- New `mode` event: skip, light, or full. The latest wins, and going
+  lighter needs `--reason`. The summary reports it; logs without one
+  read `undeclared` and keep their result. Skip is never evidenced.
+- An armed session ignores a log left by another chat, and keeps its
+  round when the working folder changes.
+- Sessions that never loaded the skill behave as in 2.3.9.
+- Not yet run in a live Claude Code session.
+
 ## 2.3.9 (released 2026-12-28)
 
 - Hooks registered for plugin installs in `hooks/hooks.json`, active
