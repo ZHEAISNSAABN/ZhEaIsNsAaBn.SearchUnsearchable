@@ -26,12 +26,17 @@ import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "hooks"))
+category_tree: Any = importlib.import_module("category_tree")
+
+waiting_logs = cast(
+    "Callable[[], list[Path]]", importlib.import_module("arm_hook").waiting_logs)
 is_stuffed = cast(
     "Callable[[str], bool]",
     importlib.import_module("query_intake").is_stuffed,
@@ -48,7 +53,7 @@ EVENT_KINDS = ("phase", "gap", "provisional", "blocked", "saturation",
                "relation", "script", "decision", "presentation",
                "attestation", "sections_read", "audience", "human_summary",
                "human_summary_opt_out", "vocabulary_orbit", "parent_log",
-               "mode")
+               "mode", "out_of_scope")
 MODES = ("skip", "light", "full")  # lightest first
 PRESENTATION_MODES = ("native_picker", "plain_fallback")
 AUDIENCES = ("human", "ai_consumer")
@@ -58,7 +63,8 @@ BATCH_QUERY_WINDOW_SECONDS = 1.0
 BATCH_PAGE_WINDOW_SECONDS = 0.2
 SOFT_CAP_DEPTH = 4
 MEDIAN_WORDS_CEILING = 6
-SKILL_VERSION = "2.4.1"
+SKILL_VERSION = "2.5.0"
+LOG_ENV = "SEARCH_UNSEARCHABLE_ROUND_LOG"
 PAGE_METHODS = ("extract_page", "host_fetch", "browser_load")
 ENFORCEMENT_MODES = ("none", "hook")
 UNIFORM_SPACING_MIN_GAPS = 5
@@ -761,6 +767,75 @@ def depth_evidence(queries: list[dict[str, object]],
         layers)
 
 
+def uses_tree(attested: str) -> bool:
+    """Rounds run on an older skill keep the depth rule they ran under."""
+    version = _version_tuple(attested)
+    return version is None or version >= category_tree.TREE_SINCE
+
+
+def target_depth(notes: list[dict[str, object]]) -> int:
+    """Latest depth declared for the round; 0 when none was."""
+    return next((t for n in reversed(notes)
+                 if isinstance((t := n.get("target_depth")), int) and t > 0), 0)
+
+
+def tree_report(events: list[dict[str, object]], queries: list[dict[str, object]],
+                notes: list[dict[str, object]],
+                parent_events: list[dict[str, object]]) -> dict[str, object]:
+    """Depth computed from the category tree (see category_tree)."""
+    parents = [normalize_event(e) for e in parent_events]
+    every = [*parents, *events]
+    executed = [q for q in [*(p for p in parents if p.get("type") == "query"), *queries]
+                if not execution_problems([q])]
+    opened = [e for e in every if e.get("type") == "page" and e.get("status") == "opened"]
+    nodes, problems = category_tree.build(every, executed, opened)
+    if parents:
+        nodes = category_tree.branch_only(nodes, {
+            category_tree.key(e.get("category") or e.get("message"))
+            for e in [*queries, *(n for n in notes if n.get("kind") == "category")]})
+    # Depth on an override, offer, or mode event is permission, not a claim.
+    asserted = max((d for e in events
+                    if (e.get("type") != "event" or e.get("kind") == "category")
+                    and isinstance((d := e.get("depth")), int)), default=0)
+    reached = category_tree.reached_depth(nodes)
+    if not reached and (executed or opened):
+        reached = 1
+    target = target_depth(notes)
+    owed = category_tree.open_branches(nodes, target or asserted)
+    return {
+        "depth_rule": "category tree",
+        "asserted_depth": asserted,
+        "computed_depth": reached,
+        "deepest_branch": category_tree.deepest_chain(nodes),
+        "target_depth": target,
+        "depth_result": category_tree.depth_result(reached, target, owed),
+        "depth_open_branches": owed,
+        "depth_problems": problems,
+        "category_tree": [{"category": n.name, "layer": n.layer, "status": n.status,
+                           "parent": nodes[n.parent].name if n.parent in nodes else ""}
+                          for n in nodes.values()],
+        "depth_unsupported": bool(problems or asserted > reached
+                                  or (target > reached and owed)),
+    }
+
+
+def count_report(events: list[dict[str, object]], queries: list[dict[str, object]],
+                 notes: list[dict[str, object]],
+                 parent_events: list[dict[str, object]]) -> dict[str, object]:
+    """Depth under the rule before 2.5.0, kept for logs from that time."""
+    asserted = max((d for e in events if isinstance((d := e.get("depth")), int)), default=0)
+    computed = depth_evidence(
+        queries, [e for e in events
+                  if e.get("type") == "page" and e.get("status") == "opened"],
+        notes, parent_events)
+    return {
+        "depth_rule": "counts (before 2.5.0)",
+        "asserted_depth": asserted,
+        "computed_depth": computed,
+        "depth_unsupported": asserted > computed,
+    }
+
+
 def verify_claimed_summary(events: list[dict[str, object]],
                            claimed: dict[str, object],
                            parent_events: list[dict[str, object]] | None = None) -> list[str]:
@@ -832,12 +907,12 @@ def summarize(events: list[dict[str, object]],
     categories = sorted({str(e.get("category")) for e in counted_events
                          if str(e.get("category", "")).strip()})
     relations = sum(1 for e in notes if e.get("kind") == "relation")
-    asserted_depth = max(depths) if depths else 0
-    evidence_depth = depth_evidence(
-        counted_queries, [e for e in pages if e.get("status") == "opened"],
-        notes, parent_events or [])
+    depth_report = (tree_report if uses_tree(attested_version) else count_report)(
+        counted_events, counted_queries, notes, parent_events or [])
+    depth_unsupported = bool(depth_report.pop("depth_unsupported"))
+    asserted_depth = cast("int", depth_report["asserted_depth"])
     depth_override_missing = asserted_depth > SOFT_CAP_DEPTH and overrides == 0
-    depth_provisional = asserted_depth > evidence_depth or depth_override_missing
+    depth_provisional = depth_unsupported or depth_override_missing
     required_scripts, evidenced_scripts, missing_scripts = script_evidence(
         counted_events, counted_queries, pages, notes)
     invocation_id, invocation_ids, invocation_issues = invocation_problems(events)
@@ -919,8 +994,7 @@ def summarize(events: list[dict[str, object]],
         "executed_queries": executed,
         "unexecuted_queries": len(exec_problems),
         "execution_problems": exec_problems,
-        "asserted_depth": asserted_depth,
-        "computed_depth": evidence_depth,
+        **depth_report,
         "depth_provisional": depth_provisional,
         "depth_override_missing": depth_override_missing,
         "depth_thresholds_asserted": list(depth_thresholds(asserted_depth)),
@@ -989,17 +1063,69 @@ def summarize(events: list[dict[str, object]],
 
 
 def _log_path(args: argparse.Namespace) -> Path:
-    return Path(args.file) if args.file else Path(args.top_file)
+    """--file, else the log the hooks use, else ./round-log.jsonl."""
+    return Path(args.file or args.top_file or os.environ.get(LOG_ENV) or DEFAULT_LOG)
 
 
 def _add_file_argument(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--file", default=None, help="Round log JSONL file (default ./round-log.jsonl).")
 
 
+def _add_tree_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--parent", default="",
+                        help="Category this one splits; layer 1 has none.")
+    parser.add_argument("--target-depth", type=int, default=0,
+                        help="Depth the round is set to reach, on a mode event.")
+    parser.add_argument("--reason", default="",
+                        help="Why the mode was lowered; required then.")
+
+
 def _timestamp(args: argparse.Namespace) -> str:
     if args.at:
         return parse_timestamp(args.at).isoformat()
     return datetime.now(timezone.utc).isoformat()
+
+
+def known_layer(path: Path, category: str) -> int:
+    """Layer of a category already in the log's tree; 0 when unknown."""
+    events = read_events(path)
+    nodes, _ = category_tree.build(
+        events, [e for e in events if e.get("type") == "query"], [])
+    node = nodes.get(category_tree.key(category))
+    return node.layer if node else 0
+
+
+def category_fields(path: Path, args: argparse.Namespace) -> dict[str, object]:
+    """Place an event in the tree; refuse one that has no place there."""
+    if args.kind == "out_of_scope" and not known_layer(path, args.category):
+        raise RoundLogError("out_of_scope needs --category naming a declared category")
+    if args.kind != "category":
+        return {"depth": check_depth(known_layer(path, args.category) or args.depth,
+                                     args.override)}
+    name = args.category or args.message
+    before = category_tree.build(read_events(path), [], [])[0]
+    event: dict[str, object] = {"category": name, "parent": args.parent, "depth": args.depth}
+    if args.parent and category_tree.key(args.parent) == category_tree.key(name):
+        raise RoundLogError("a category cannot be its own parent")
+    problem = category_tree.declare(before, event)
+    if problem:
+        raise RoundLogError(
+            f"{problem}. A subcategory names the category it splits: event "
+            'category "<sub>" --parent "<category>"')
+    layer = before[category_tree.key(name)].layer
+    if args.depth not in (1, layer):
+        raise RoundLogError(f"category {name!r} is layer {layer}, not {args.depth}")
+    return {**event, "depth": check_depth(layer, args.override)}
+
+
+def warn_if_hooks_watch_elsewhere(path: Path, kind: str) -> None:
+    """A mode written to the wrong file leaves search denied."""
+    watched = [log for log in waiting_logs() if log != path.absolute()]
+    if kind == "mode" and watched and path.absolute() not in waiting_logs():
+        print("NOTE: mode written to " + path.absolute().as_posix() + ". If web "
+              "search is still denied, the hooks are watching another file; pass "
+              "it with --file on every call: "
+              + ", ".join(log.as_posix() for log in watched), file=sys.stderr)
 
 
 def check_depth(depth: int, override: bool = False) -> int:
@@ -1054,7 +1180,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--file",
         dest="top_file",
-        default=str(DEFAULT_LOG),
+        default=None,
         help="Round log JSONL file (default ./round-log.jsonl).",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -1089,6 +1215,8 @@ def build_parser() -> argparse.ArgumentParser:
                       help="How page evidence was obtained: extract_page "
                            "(default), host_fetch (host WebFetch) or browser_load (browser page load; "
                            "supported ceiling, extract_page not required).")
+    page.add_argument("--category", default="",
+                      help="Category this page was opened for.")
     page.add_argument("--retry-after", type=float, default=0.0,
                       help="Retry-After seconds when blocked (429 recovery).")
     page.add_argument("--at", default="", help="Event timestamp override (ISO 8601).")
@@ -1097,8 +1225,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_file_argument(event)
     event.add_argument("kind", choices=EVENT_KINDS, help="Notification kind.")
     event.add_argument("message", help="Plain-words event message; for mode: skip, light, or full.")
-    event.add_argument("--reason", default="",
-                       help="Why the mode was lowered; required then.")
+    _add_tree_arguments(event)
     event.add_argument("--depth", type=int, default=1, help="Recursion layer, default 1; above 4 needs --override.")
     event.add_argument("--category", default="", help="Category the event belongs to.")
     event.add_argument("--override", action="store_true",
@@ -1196,7 +1323,8 @@ def main(argv: list[str] | None = None) -> int:
                 "kind": args.kind,
                 "delegated": bool(args.delegated),
                 "category": args.category,
-                "depth": check_depth(args.depth, args.override),
+                "depth": check_depth(known_layer(path, args.category) or args.depth,
+                                     args.override),
                 "at": stamp,
                 "intake_gate": args.intake_gate or "",
             }
@@ -1209,8 +1337,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "page":
             event = {"type": "page", "url": args.url, "status": args.status,
                      "method": args.method,
-                     "retry_after": args.retry_after,
-                     "depth": check_depth(args.depth, args.override), "at": _timestamp(args)}
+                     "retry_after": args.retry_after, "category": args.category,
+                     "depth": check_depth(known_layer(path, args.category) or args.depth,
+                                          args.override), "at": _timestamp(args)}
             print(json.dumps(append_event(path, event), ensure_ascii=False))
             return 0
         if args.command == "event":
@@ -1228,9 +1357,12 @@ def main(argv: list[str] | None = None) -> int:
                      "next_step": args.next_step,
                      "parent_log": args.parent_log,
                      **mode_fields(path, args.kind, args.message, args.reason),
-                     "depth": check_depth(args.depth, args.override),
+                     **category_fields(path, args),
+                     **({"target_depth": check_depth(args.target_depth, args.override)}
+                        if args.target_depth else {}),
                      "at": _timestamp(args)}
             print(json.dumps(append_event(path, event), ensure_ascii=False))
+            warn_if_hooks_watch_elsewhere(path, args.kind)
             return 0
         if args.command == "tail":
             tail_events(path, lines=args.lines, follow=args.follow,

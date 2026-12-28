@@ -817,6 +817,7 @@ class FixSlice238Tests(unittest.TestCase):
             passing = (REPO_ROOT / "examples"
                        / f"round-log-depth{depth}-override-passing.jsonl")
             summary = round_log.summarize(round_log.read_events(passing))
+            self.assertEqual(summary["depth_rule"], "category tree")
             self.assertEqual(summary["computed_depth"], depth)
             self.assertFalse(summary["depth_provisional"])
             self.assertTrue(summary["all_floors_pass"])
@@ -1076,7 +1077,10 @@ class HookEvidence239Tests(unittest.TestCase):
 
     def test_flat_categories_are_not_depth(self) -> None:
         self.assertEqual(round_log.summarize(self.flat_round(False))["computed_depth"], 1)
-        self.assertEqual(round_log.summarize(self.flat_round(True))["computed_depth"], 8)
+        # Numbering unrelated topics 1 to 8 does not make them layers.
+        numbered = round_log.summarize(self.flat_round(True))
+        self.assertEqual(numbered["computed_depth"], 1)
+        self.assertTrue(numbered["depth_provisional"])
 
     def test_repeated_evidence_counts_once(self) -> None:
         events = self.flat_round(True)
