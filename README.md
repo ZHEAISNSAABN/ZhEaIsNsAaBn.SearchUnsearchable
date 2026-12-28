@@ -210,11 +210,15 @@ Add the ZhEaIsNsAaBn skills marketplace, then install the
 The plugin registers its hooks in [`hooks/hooks.json`](hooks/hooks.json).
 They act only while a round is active (a `round-log.jsonl` in the
 working folder, written in the last six hours), so other searches are
-left alone. They run through `hooks/run_hook.sh`, which picks the
-first available Python interpreter (`python3`, then `python`, then
-`py -3`), so Windows setups without `python3` still record. Where
-no interpreter exists, they record nothing and the round stays
-provisional. Upgrading from 2.3.8 or earlier: three behaviour
+left alone. They run through the skill's `scripts/hooks/run_hook.sh` launcher,
+which probes for a working Python interpreter (`python3`, then
+`python`, then `py -3`; the Microsoft Store `python3` placeholder
+is skipped), so Windows setups without a real `python3` still
+record, provided Git Bash is installed: Claude Code runs shell
+hooks in Git Bash on Windows and falls back to PowerShell without
+it, where `sh` is usually unavailable and the hooks do not run.
+Where no interpreter works, they record nothing and the round
+stays provisional. Upgrading from 2.3.8 or earlier: three behaviour
 changes affect consumers, see
 [the 2.3.9 migration packet](docs/migration-2.3.9.md).
 

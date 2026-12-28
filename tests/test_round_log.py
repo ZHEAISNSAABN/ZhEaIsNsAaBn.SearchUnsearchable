@@ -1033,10 +1033,18 @@ class HookEvidence239Tests(unittest.TestCase):
     def test_plugin_registers_existing_hook_scripts(self) -> None:
         config = json.loads((REPO_ROOT / "hooks/hooks.json").read_text())["hooks"]
         self.assertEqual(set(config), {"PreToolUse", "PostToolUse", "PostToolUseFailure"})
-        for groups in config.values():
+        expected = {
+            "PreToolUse": "query_gate_hook.py",
+            "PostToolUse": "recorder_hook.py",
+            "PostToolUseFailure": "recorder_hook.py",
+        }
+        for event, groups in config.items():
             command = groups[0]["hooks"][0]["command"]
             script = command.split('"')[1].replace("${CLAUDE_PLUGIN_ROOT}", str(REPO_ROOT))
             self.assertTrue(Path(script).is_file(), script)
+            self.assertIn(expected[event], command)
+            hook = Path(script).parent / expected[event]
+            self.assertTrue(hook.is_file(), str(hook))
             self.assertIn("--round-only", command)
 
     def test_parallel_recorders_keep_one_sequence(self) -> None:

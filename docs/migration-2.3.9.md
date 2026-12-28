@@ -45,13 +45,19 @@ describe signed evidence as verified proof of execution.
 
 ## Hooks on Windows
 
-`hooks/hooks.json` now calls `hooks/run_hook.sh`, which picks the
-first available interpreter: `python3`, then `python`, then
-`py -3`. The gate's exit code is preserved exactly. If no
-interpreter exists, the launcher fails loudly and the round stays
-provisional. Still owed: one live Claude Code session on Windows
-proving the registered hooks fire end to end; launcher selection is
-unit-tested with simulated PATH setups only.
+`hooks/hooks.json` now calls the skill's
+`scripts/hooks/run_hook.sh` launcher, which probes for a working
+interpreter: `python3`, then `python`, then `py -3`, skipping the
+Microsoft Store `python3` placeholder. The gate's exit code is
+preserved exactly. If no interpreter works, the launcher fails
+loudly and the round stays provisional. Git Bash is required on
+Windows: Claude Code runs shell hooks in Git Bash and falls back
+to PowerShell without it, where `sh` is usually unavailable, so
+the hooks will not run. Still owed: one live Claude Code session
+on Windows proving the registered hooks fire end to end (stuffed
+search denied during a round, normal search recorded with a
+signature, search outside a round not blocked); launcher
+selection is unit-tested with simulated PATH setups only.
 
 ## Promotion checklist (owner)
 
