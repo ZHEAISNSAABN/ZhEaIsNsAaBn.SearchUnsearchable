@@ -1,7 +1,10 @@
+import http.server
 import importlib.util
 import pathlib
+import threading
 import unittest
 from typing import Any
+from unittest import mock
 
 SCRIPT = (pathlib.Path(__file__).resolve().parents[1]
           / "skills" / "search-unsearchable" / "scripts" / "extract_page.py")
@@ -180,8 +183,8 @@ class SecurityTests(unittest.TestCase):
             def fake_get(url: Any) -> Any:
                 calls.append(("get", url))
                 if url.endswith("/start"):
-                    return 302, {"Location": "https://other.example.org/end"}, b""
-                return 200, {"Content-Type": "text/html"}, b"<html></html>"
+                    return 302, {"location": "https://other.example.org/end"}, b""
+                return 200, {"content-type": "text/html"}, b"<html></html>"
 
             extract_page.robots_allowed = fake_robots
             extract_page.http_get = fake_get
@@ -203,9 +206,6 @@ class SecurityTests(unittest.TestCase):
                 extract_page.validate_public_host("evil.example.org")
         finally:
             extract_page.socket.getaddrinfo = original
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class ExfiltrationAndStdoutTests(unittest.TestCase):
@@ -295,3 +295,82 @@ class StructuredDataTest(unittest.TestCase):
         result = self.extract("<html><body><p>tiny</p></body></html>")
         self.assertTrue(any("Archive fallback" in gap
                             for gap in result["extraction"]["gaps"]))
+
+
+ARABIC = "أنواع خط الشعر "
+
+
+class LowercaseHandler(http.server.BaseHTTPRequestHandler):
+    """A server that sends lowercase header names, as many CDNs do."""
+
+    robots = 404
+
+    def do_GET(self) -> None:
+        routes: dict[str, tuple[int, dict[str, str], bytes]] = {
+            "/robots.txt": (self.robots, {}, b""),
+            "/start": (302, {"location": "/page"}, b""),
+            "/page": (200, {"content-type": "text/html; charset=windows-1256"},
+                      f"<html><body><p>{ARABIC * 30}</p></body></html>".encode("cp1256")),
+            "/doc": (200, {"content-type": "application/pdf"}, b"%PDF-1.7"),
+            "/pic": (200, {"content-type": "image/png"}, b"x"),
+        }
+        status, headers, body = routes[self.path]
+        self.send_response(status)
+        for name, value in headers.items():
+            self.send_header(name, value)
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, format: str, *args: Any) -> None:
+        pass
+
+
+class RealFetchTests(unittest.TestCase):
+    """The fetch path over a real socket, only the address check stubbed."""
+
+    def setUp(self) -> None:
+        LowercaseHandler.robots = 404
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), LowercaseHandler)
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        # The name does not resolve, so only the pinned address can work.
+        patcher = mock.patch.object(extract_page, "validate_public_host",
+                                    return_value=["127.0.0.1"])
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.base = f"http://pinned.invalid:{self.server.server_port}"
+
+    def test_lowercase_redirect_followed_and_arabic_decoded(self) -> None:
+        final, markup, gap = extract_page.fetch_url(self.base + "/start")
+        self.assertIsNone(gap)
+        self.assertTrue(final.endswith("/page"))
+        self.assertIn(ARABIC, markup)
+
+    def test_lowercase_pdf_and_image_are_gaps(self) -> None:
+        self.assertIn("PDF", extract_page.fetch_url(self.base + "/doc")[2])
+        self.assertIn("Not a text page", extract_page.fetch_url(self.base + "/pic")[2])
+
+    def test_robots_status_rules(self) -> None:
+        for status, allowed in ((404, True), (403, False), (503, False)):
+            LowercaseHandler.robots = status
+            self.assertEqual(extract_page.robots_allowed(self.base + "/page"),
+                             allowed, status)
+
+
+class DecodeAndWallTests(unittest.TestCase):
+    def test_meta_charset_used_without_header(self) -> None:
+        page = f'<html><head><meta charset="windows-1256"></head>{ARABIC}</html>'
+        self.assertIn(ARABIC, extract_page.decode_body(page.encode("cp1256")))
+
+    def test_long_captcha_page_is_not_high_confidence(self) -> None:
+        html = ("<html><body><p>Please verify you are human. "
+                + "waiting " * 100 + "</p></body></html>")
+        result = extract_page.extract_html(html, BASE, force_fallback=True)
+        self.assertEqual(result["extraction"]["confidence"], "low")
+        self.assertEqual(result["extraction"]["status"], "wall")
+
+
+if __name__ == "__main__":
+    unittest.main()

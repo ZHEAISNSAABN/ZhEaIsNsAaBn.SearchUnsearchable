@@ -47,6 +47,8 @@ decides what an opened page actually says.
 
 - Stuffed detection: 8 or more content words, or two or more intent
   groups (acquire, licence, requirements, compare, research, design).
+  The gate, the hooks, and the round log all call this one rule.
+  Tokens are Unicode; stopwords and intent words are English only.
 - Stopwords are dropped with a recorded reason. Every original token
   is accounted for in a part or in `dropped`; `token_coverage` must be
   1.0. A token is never silently dropped.
@@ -76,7 +78,8 @@ The model decomposes into axes and intents, not keyword chunks:
 - Return JSON only: `{original, topic, parts[{text, axis, tokens}],
   dropped[{token, reason}]}`.
 
-Validation (`--validate`) rejects: part count outside 1 to 5, lost or
+Validation (`--validate`) rejects: part count outside 1 to 5, a single
+part for a stuffed query, a part with 8 or more content words, lost or
 duplicated tokens, dropped tokens without reasons, part labels using
 tokens outside the original plus topic. A rejected decomposition goes
 back to the model with the error list, or the query is reported as an

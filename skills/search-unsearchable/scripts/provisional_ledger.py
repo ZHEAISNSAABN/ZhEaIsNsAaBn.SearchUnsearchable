@@ -4,8 +4,9 @@ A provisional claim must not quietly become a default, a gate, or a
 spending decision. This script keeps every provisional entry in one
 JSON ledger file with an owner, a clear condition, and a due date, so
 the re-open queue is a list command, not a memory. The ``check``
-command is the spend gate: it exits nonzero and prints a warning when
-provisional entries match the topic terms of a money decision.
+command is the spend gate: it exits nonzero when provisional entries
+match the topic terms of a money decision, and when there is no ledger
+to check. Open entries that match no term are listed, never hidden.
 
 Standard library only. Default ledger: ./provisional-ledger.json
 """
@@ -115,8 +116,13 @@ def clear_entry(path: Path, entry_id: str) -> dict[str, str]:
     raise LedgerError(f"no ledger entry with id {entry_id}")
 
 
+def is_due(entry: dict[str, str], on: date) -> bool:
+    """Undated entries are always due: nothing else would surface them."""
+    return not entry.get("due_date") or date.fromisoformat(entry["due_date"]) <= on
+
+
 def due_entries(entries: list[dict[str, str]], on: date) -> list[dict[str, str]]:
-    """Provisional entries due on or before a date, oldest due first.
+    """Provisional entries due on or before a date, undated then oldest first.
 
     This list is the re-open queue: each entry is a source to re-open
     or a claim to validate before its value may be locked or spent on.
@@ -124,11 +130,23 @@ def due_entries(entries: list[dict[str, str]], on: date) -> list[dict[str, str]]
     due = [
         entry
         for entry in entries
-        if entry.get("status") == "provisional"
-        and entry.get("due_date")
-        and date.fromisoformat(entry["due_date"]) <= on
+        if entry.get("status") == "provisional" and is_due(entry, on)
     ]
-    return sorted(due, key=lambda entry: (entry["due_date"], entry["id"]))
+    return sorted(due, key=lambda entry: (entry.get("due_date") or "", entry["id"]))
+
+
+def stem(word: str) -> str:
+    """Crude stem so price, prices, and pricing meet."""
+    for ending in ("ing", "es", "ed", "s", "e"):
+        if word.endswith(ending) and len(word) - len(ending) >= 4:
+            return word[: -len(ending)]
+    return word
+
+
+def term_matches(term: str, haystack: str) -> bool:
+    """Substring match, or the same stem as any word in the entry."""
+    return term in haystack or stem(term) in {
+        stem(word) for word in re.findall(r"\w+", haystack)}
 
 
 def matching_entries(entries: list[dict[str, str]], terms: list[str]) -> list[dict[str, str]]:
@@ -139,7 +157,7 @@ def matching_entries(entries: list[dict[str, str]], terms: list[str]) -> list[di
         if entry.get("status") != "provisional":
             continue
         haystack = " ".join(str(entry.get(field, "")) for field in SEARCHABLE_FIELDS).lower()
-        if any(needle in haystack for needle in needles):
+        if any(term_matches(needle, haystack) for needle in needles):
             matches.append(entry)
     return matches
 
@@ -189,8 +207,39 @@ def build_parser() -> argparse.ArgumentParser:
     check = subparsers.add_parser("check", help="Spend gate: fail when provisional entries match topic terms.")
     _add_file_argument(check)
     check.add_argument("terms", nargs="+", help="Topic terms of the decision about to spend money.")
+    check.add_argument("--allow-missing", action="store_true",
+                       help="Pass when no ledger file exists.")
 
     return parser
+
+
+def run_check(path: Path, terms: list[str], allow_missing: bool) -> int:
+    """The spend gate. Exit 2 blocks, 0 passes."""
+    if not path.exists() and not allow_missing:
+        print(f"SPEND GATE: no ledger at {path}, so nothing was checked. Point "
+              "--file at the ledger, or pass --allow-missing if this work "
+              "recorded no provisional claims.", file=sys.stderr)
+        return 2
+    entries = load_entries(path)
+    matches = matching_entries(entries, terms)
+    if matches:
+        print(
+            "SPEND GATE: provisional entries match this decision. Do not spend, "
+            "lock, or default on these values until each entry is cleared by "
+            "re-opening its source, or explicitly reclassified with approver "
+            "and scope:",
+            file=sys.stderr,
+        )
+        print(json.dumps(matches, indent=2, ensure_ascii=False))
+        return 2
+    unmatched = [e for e in entries if e.get("status") == "provisional"]
+    if unmatched:
+        print(f"SPEND GATE: no term matched, but {len(unmatched)} provisional "
+              "entries are open. Read them before spending.", file=sys.stderr)
+    print(json.dumps({"spend_gate": "no_match" if unmatched else "clear",
+                      "matching_provisional": 0,
+                      "open_unmatched": unmatched}, ensure_ascii=False))
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -227,19 +276,7 @@ def main(argv: list[str] | None = None) -> int:
             on = date.fromisoformat(validate_date(args.on, "on")) if args.on else datetime.now(timezone.utc).date()
             print(json.dumps(due_entries(load_entries(path), on), indent=2, ensure_ascii=False))
             return 0
-        matches = matching_entries(load_entries(path), args.terms)
-        if matches:
-            print(
-                "SPEND GATE: provisional entries match this decision. Do not spend, "
-                "lock, or default on these values until each entry is cleared by "
-                "re-opening its source, or explicitly reclassified with approver "
-                "and scope:",
-                file=sys.stderr,
-            )
-            print(json.dumps(matches, indent=2, ensure_ascii=False))
-            return 2
-        print(json.dumps({"spend_gate": "clear", "matching_provisional": 0}))
-        return 0
+        return run_check(path, args.terms, args.allow_missing)
     except LedgerError as error:
         print(str(error), file=sys.stderr)
         return 1

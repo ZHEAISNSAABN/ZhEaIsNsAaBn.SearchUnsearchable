@@ -35,7 +35,12 @@ INTENT_GROUPS: dict[str, set[str]] = {
 SPLIT_WORDS = {"and", "or", "with", "for", "vs", "versus", "plus"}
 AXIS_HINTS = {"types", "type", "categories", "category", "shape", "shapes",
               "classification", "kinds", "styles", "characteristics"}
-TOKEN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+# Unicode-aware: an ASCII-only pattern sees no tokens in an Arabic or
+# Cyrillic query and waves any stuffed one through.
+TOKEN_RE = re.compile(r"[^\W_][\w.-]*")
+STUFFED_MIN_CONTENT_WORDS = 8
+ENUMERATION_WORDS = {"types", "type", "chart", "categories", "category",
+                     "classification", "kinds"}
 CONFIDENCE_FLOOR = 0.6
 MAX_PARTS = 5
 
@@ -52,6 +57,17 @@ def intent_groups(tokens: list[str]) -> list[str]:
     return found
 
 
+def content_words(text: str) -> list[str]:
+    """Tokens that are not stopwords."""
+    return [t for t in tokenize(text) if t not in STOPWORDS]
+
+
+def is_stuffed(query: str) -> bool:
+    """The one stuffed-query rule: gate, hooks, and round log share it."""
+    return (len(content_words(query)) >= STUFFED_MIN_CONTENT_WORDS
+            or len(intent_groups(tokenize(query))) >= 2)
+
+
 def match_axis(tokens: list[str], axes: list[str]) -> str | None:
     token_set = set(tokens)
     best: str | None = None
@@ -64,12 +80,17 @@ def match_axis(tokens: list[str], axes: list[str]) -> str | None:
 
 
 def short_queries(text: str, tokens: list[str], axis: str | None) -> list[str]:
+    """Searchable queries for a part; none when every form is too long."""
     intent = bool(set(tokens) & set().union(*INTENT_GROUPS.values()))
-    if intent and not axis:
+    candidates = [text]
+    if not (intent and not axis) and not ENUMERATION_WORDS & set(tokens) and (
+            axis or AXIS_HINTS & set(tokens) or len(tokens) <= 3):
+        candidates = [f"{text} types chart", f"{text} categories"]
+    short = [c for c in candidates
+             if len(content_words(c)) < STUFFED_MIN_CONTENT_WORDS]
+    if not short and len(tokens) < STUFFED_MIN_CONTENT_WORDS:
         return [text]
-    if axis or AXIS_HINTS & set(tokens) or len(tokens) <= 3:
-        return [f"{text} types chart", f"{text} categories"]
-    return [text]
+    return short
 
 
 def segment(tokens: list[str]) -> list[list[str]]:
@@ -147,9 +168,9 @@ def intake(query: str, axes: list[str] | None = None,
     tokens = tokenize(query)
     content = [t for t in tokens if t not in STOPWORDS]
     groups = intent_groups(tokens)
-    stuffed = len(content) >= 8 or len(groups) >= 2
+    stuffed = is_stuffed(query)
     reasons: list[str] = []
-    if len(content) >= 8:
+    if len(content) >= STUFFED_MIN_CONTENT_WORDS:
         reasons.append(f"{len(content)} content words (>= 8)")
     if len(groups) >= 2:
         reasons.append(f"multiple intents: {', '.join(groups)}")
@@ -215,6 +236,14 @@ def validate(payload: dict[str, Any]) -> dict[str, Any]:
     dropped = payload.get("dropped") or []
     if not 1 <= len(parts) <= MAX_PARTS:
         errors.append(f"parts count {len(parts)} outside 1..{MAX_PARTS}")
+    if len(parts) == 1 and is_stuffed(original):
+        errors.append("one part cannot decompose a stuffed query")
+    for part in parts:
+        size = max(len(content_words(str(part.get("text", "")))),
+                   len(content_words(" ".join(part.get("tokens", [])))))
+        if size >= STUFFED_MIN_CONTENT_WORDS:
+            errors.append(f"part {part.get('text')!r} is still stuffed: "
+                          f"{size} content words")
     original_tokens = Counter(tokenize(original))
     accounted: Counter[str] = Counter()
     for part in parts:

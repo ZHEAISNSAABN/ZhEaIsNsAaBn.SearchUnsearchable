@@ -45,10 +45,14 @@ uploaded as part of a report without owner approval.
 ## Fetch safety, verified in extract_page.py
 
 - Honest user agent, robots.txt respected, re-checked on every
-  redirect hop before following it.
+  redirect hop before following it. Missing robots.txt allows; 401,
+  403, server errors, and network failures do not.
 - Every hop re-validates the host: non-global addresses refused,
-  so a redirect cannot walk the fetcher onto a private network.
-- Scheme allowlist http/https, 15 second timeout, 5 MB cap,
+  so a redirect cannot walk the fetcher onto a private network. The
+  connection goes to the address that was checked, never a second DNS
+  answer, so rebinding cannot swap it.
+- Scheme allowlist http/https, 15 second socket timeout, 60 second
+  limit on reading the body, 5 MB cap,
   4 redirect cap, no login or paywall bypass, images returned as
   locators with provenance, never downloaded.
 
@@ -56,9 +60,10 @@ uploaded as part of a report without owner approval.
 
 Bundled scripts write only their declared file types:
 `provisional_ledger.py` writes a `.json` ledger,
-`round_log.py` writes a `.jsonl` log, and both refuse other paths.
-No script writes outside the path the user or agent explicitly
-passed, executes page content, or installs anything. Installs are
+`round_log.py` writes a `.jsonl` log and a `.lock` beside it, and
+both refuse other paths. The recorder hook also creates its signing
+key once, `~/.search-unsearchable/recorder.key`, mode 0600. No other
+script writes outside the path the user or agent explicitly passed, executes page content, or installs anything. Installs are
 one user-run command, named, never automatic.
 
 ## Update lifecycle

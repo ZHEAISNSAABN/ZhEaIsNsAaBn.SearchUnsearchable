@@ -4,6 +4,37 @@ SearchUnsearchable, a taxonomy-first search skill for AI agents.
 Versions before public release; dates are when each version was adopted
 in real research rounds.
 
+## 2.3.9 (unreleased)
+
+- Hooks registered for plugin installs in `hooks/hooks.json`, active
+  only during a round. The recorder signs events, runs the intake gate
+  itself, marks failed fetches blocked, and stamps the declared layer
+  and category. Hook mode rejects unsigned searches and host pages.
+- Computed depth needs an executed query at every layer, and counts
+  distinct categories, pages, and relations.
+- One stuffed-query rule for gate, hooks, round log, and
+  `diagnostic.py`; tokens are Unicode, so Arabic queries are seen.
+  `--validate` rejects a part that is still stuffed.
+- `extract_page.py`: lowercase headers, connection pinned to the
+  checked address, robots.txt fails closed and follows redirects,
+  charset detection, non-text and bot-check pages are gaps.
+- Behaviour change: `provisional_ledger.py check` exits 2 when the
+  ledger is missing (`--allow-missing` to pass) and reports `no_match`
+  when open entries match no term. Undated entries are always due.
+- `verify_copy.py` ships in the bundle; tagged releases publish the
+  zip with its SHA-256.
+- Adapters copy the whole skill folder. README states its evidence and
+  limits, and its sample round is tested. Golden case 17 relabelled.
+- Stacked blocker fixes: hooks run through the skill's
+  `scripts/hooks/run_hook.sh` launcher, which probes `python3`,
+  `python`, then `py -3`, skipping the Microsoft Store placeholder
+  (Windows without a real `python3` still records, with Git Bash;
+  no working interpreter fails loudly and the round stays
+  provisional). `.gitattributes` pins shell scripts to LF so a
+  CRLF checkout cannot make the gate deny every search. Migration packet for the three
+  breaking changes, signature limits, and the promotion/store-pin
+  checklist: `docs/migration-2.3.9.md`.
+
 ## 2.3.8 (released 2026-12-26)
 
 - Fix slice from depth-8/10 consumer rounds: computed depth scales

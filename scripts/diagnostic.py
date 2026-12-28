@@ -2,18 +2,28 @@
 
 Reads a text file with one search query per line and prints JSON with
 the query count, the median words per query, and the stuffed-query
-count (queries with eight or more words). Standard library only.
+count (the bundled query_intake rule). Standard library only.
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import statistics
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
 
-STUFFED_MIN_WORDS = 8
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills"
+                       / "search-unsearchable" / "scripts"))
+is_stuffed = cast(
+    "Callable[[str], bool]",
+    importlib.import_module("query_intake").is_stuffed,
+)
 
 
 def word_counts(queries: list[str]) -> list[int]:
@@ -29,7 +39,7 @@ def summarize(queries: list[str]) -> dict[str, float | int]:
     return {
         "count": len(counts),
         "median_words": statistics.median(counts),
-        "stuffed_count": sum(1 for c in counts if c >= STUFFED_MIN_WORDS),
+        "stuffed_count": sum(1 for q in queries if is_stuffed(q)),
     }
 
 

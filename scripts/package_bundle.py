@@ -5,7 +5,8 @@ the skill folder, requirements.txt, LICENSE, NOTICE, and an
 IDENTITY.json stamp (origin, version, content hash). The hash is
 computed over the sorted file list and file bytes, and the bundled
 SKILL.md frontmatter placeholder is replaced with it, so a copy
-whose hash does not match its stamp is stale or tampered.
+whose hash does not match its stamp is stale or damaged. The printed
+zip_sha256 is what a release publishes for consumers to compare.
 
 Deterministic: sorted entries, fixed zip timestamps, no caches.
 Standard library only. No network.
@@ -15,16 +16,28 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib
 import json
 import re
+import sys
 import zipfile
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL_DIR = ROOT / "skills" / "search-unsearchable"
 ORIGIN = "https://github.com/ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable"
 FIXED_DATE = (2026, 1, 1, 0, 0, 0)
-PLACEHOLDER = "placeholder-filled-at-packaging"
+
+# One hash and one verifier, shipped in the skill and reused here.
+sys.path.insert(0, str(SKILL_DIR / "scripts"))
+_verify_copy = importlib.import_module("verify_copy")
+PLACEHOLDER = cast("str", _verify_copy.PLACEHOLDER)
+content_hash = cast("Callable[[dict[str, bytes]], str]", _verify_copy.content_hash)
+verify = cast("Callable[[Path], dict[str, object]]", _verify_copy.verify)
 
 
 def skill_version() -> str:
@@ -41,22 +54,11 @@ def collect_files() -> dict[str, bytes]:
     files: dict[str, bytes] = {}
     for path in sorted(SKILL_DIR.rglob("*")):
         if path.is_file() and "__pycache__" not in path.parts:
-            arc = "search-unsearchable/" + str(path.relative_to(SKILL_DIR))
+            arc = "search-unsearchable/" + path.relative_to(SKILL_DIR).as_posix()
             files[arc] = path.read_bytes()
     for name in ("requirements.txt", "LICENSE", "NOTICE"):
         files[f"search-unsearchable/{name}"] = (ROOT / name).read_bytes()
     return files
-
-
-def content_hash(files: dict[str, bytes]) -> str:
-    """Hash sorted names and bytes; the stamp itself is excluded."""
-    digest = hashlib.sha256()
-    for name in sorted(files):
-        digest.update(name.encode())
-        digest.update(b"\0")
-        digest.update(files[name])
-        digest.update(b"\0")
-    return digest.hexdigest()
 
 
 def build(out_dir: Path) -> Path:
@@ -83,24 +85,6 @@ def build(out_dir: Path) -> Path:
     return bundle
 
 
-def verify(bundle: Path) -> dict[str, object]:
-    """Check stamp hash against bundle contents; raise on mismatch."""
-    with zipfile.ZipFile(bundle) as archive:
-        names = archive.namelist()
-        stamp = json.loads(archive.read(
-            "search-unsearchable/IDENTITY.json"))
-        files = {name: archive.read(name) for name in names
-                 if not name.endswith("IDENTITY.json")}
-    skill_md = files["search-unsearchable/SKILL.md"].decode("utf-8")
-    files["search-unsearchable/SKILL.md"] = skill_md.replace(
-        stamp["content_hash"], PLACEHOLDER).encode("utf-8")
-    actual = content_hash(files)
-    if actual != stamp["content_hash"]:
-        raise ValueError(f"hash mismatch: stamp {stamp['content_hash']} "
-                         f"actual {actual}")
-    return dict(stamp)
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", default="dist", help="output directory")
@@ -111,6 +95,7 @@ def main() -> int:
         return 0
     bundle = build(Path(args.out))
     print(json.dumps({"bundle": str(bundle),
+                      "zip_sha256": hashlib.sha256(bundle.read_bytes()).hexdigest(),
                       **verify(bundle)}, indent=2))
     return 0
 

@@ -1,6 +1,10 @@
 """Bundle contents, stamp, hash verify, determinism."""
 
+import importlib
 import importlib.util
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -44,6 +48,27 @@ class PackageBundleTest(unittest.TestCase):
             second = bundle_mod.build(Path(tmp) / "b").read_bytes()
             self.assertEqual(first, second)
 
+    def test_bundle_verifies_itself_and_catches_edits(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = bundle_mod.build(Path(tmp))
+            with zipfile.ZipFile(bundle) as archive:
+                archive.extractall(tmp)
+            copy = Path(tmp) / "search-unsearchable"
+
+            def verify(*args: str) -> int:
+                return subprocess.run(
+                    [sys.executable, "-B", str(copy / "scripts" / "verify_copy.py"), *args],
+                    capture_output=True, text=True, check=False).returncode
+
+            self.assertEqual(verify(), 0)
+            self.assertEqual(verify(str(bundle), "--sha256", "0" * 64), 2)
+            (copy / "LICENSE").write_text("changed")
+            self.assertEqual(verify(), 2)
+
+    def test_source_tree_is_named_unstamped(self) -> None:
+        with self.assertRaisesRegex(ValueError, "commit is the identity"):
+            bundle_mod.verify(bundle_mod.SKILL_DIR)
+
 
 if __name__ == "__main__":
     unittest.main()
@@ -54,8 +79,6 @@ class BundleComplianceFloorsTest(unittest.TestCase):
 
     def test_bundled_round_log_check_pass_and_fail(self) -> None:
         import json
-        import subprocess
-        import sys
         with tempfile.TemporaryDirectory() as tmp:
             bundle = bundle_mod.build(Path(tmp))
             with zipfile.ZipFile(bundle) as archive:
@@ -64,6 +87,9 @@ class BundleComplianceFloorsTest(unittest.TestCase):
                       / "round_log.py")
             self.assertTrue(script.exists())
             log = str(Path(tmp) / "round.jsonl")
+            os.environ["SEARCH_UNSEARCHABLE_KEY_FILE"] = str(Path(tmp) / "k" / "test.key")
+            self.addCleanup(os.environ.pop, "SEARCH_UNSEARCHABLE_KEY_FILE", None)
+            signer = importlib.import_module("round_log")
 
             def run(*args: str) -> subprocess.CompletedProcess[str]:
                 return subprocess.run(
@@ -84,9 +110,11 @@ class BundleComplianceFloorsTest(unittest.TestCase):
                 "--at", "2026-12-23T12:01:00+00:00").returncode, 0)
             # Simulate PostToolUse recorder stamping source on query.
             lines = [json.loads(line) for line in Path(log).read_text().splitlines()]
+            key = signer.load_key(create=True)
             for entry in lines:
                 if entry.get("type") == "query":
                     entry["source"] = "hook_recorder"
+                    entry["sig"] = signer.sign_event(entry, key)
             Path(log).write_text("\n".join(json.dumps(e) for e in lines) + "\n")
             self.assertEqual(run(
                 "event", "script", "extract_page ran",
