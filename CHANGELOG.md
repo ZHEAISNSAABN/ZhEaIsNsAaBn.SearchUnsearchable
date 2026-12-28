@@ -25,6 +25,12 @@ in real research rounds.
   zip with its SHA-256.
 - Adapters copy the whole skill folder. README states its evidence and
   limits, and its sample round is tested. Golden case 17 relabelled.
+- Stacked blocker fixes: hooks run through `hooks/run_hook.sh`,
+  which selects `python3`, `python`, or `py -3` (Windows without
+  `python3` still records; no interpreter fails loudly and the
+  round stays provisional). Migration packet for the three
+  breaking changes, signature limits, and the promotion/store-pin
+  checklist: `docs/migration-2.3.9.md`.
 
 ## 2.3.8 (released 2026-12-26)
 

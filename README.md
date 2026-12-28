@@ -210,9 +210,13 @@ Add the ZhEaIsNsAaBn skills marketplace, then install the
 The plugin registers its hooks in [`hooks/hooks.json`](hooks/hooks.json).
 They act only while a round is active (a `round-log.jsonl` in the
 working folder, written in the last six hours), so other searches are
-left alone. They call `python3`; where that command is missing, as on
-some Windows setups, they record nothing and the round stays
-provisional.
+left alone. They run through `hooks/run_hook.sh`, which picks the
+first available Python interpreter (`python3`, then `python`, then
+`py -3`), so Windows setups without `python3` still record. Where
+no interpreter exists, they record nothing and the round stays
+provisional. Upgrading from 2.3.8 or earlier: three behaviour
+changes affect consumers, see
+[the 2.3.9 migration packet](docs/migration-2.3.9.md).
 
 Then `pip install -r requirements.txt` from the installed plugin
 for the Trafilatura extraction path; without it the bundled
