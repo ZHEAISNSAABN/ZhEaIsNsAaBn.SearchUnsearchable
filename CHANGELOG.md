@@ -4,6 +4,20 @@ SearchUnsearchable, a taxonomy-first search skill for AI agents.
 Versions before public release; dates are when each version was adopted
 in real research rounds.
 
+## 2.5.4 (unreleased)
+
+- A round that accepted depth 10 could still end its turn at depth 2:
+  only the text said to continue. A new Stop hook sends it back with
+  the categories still owed. It lets go when nothing is owed, when the
+  tree has not changed since the last attempt to stop, or when the
+  user interrupts.
+- With depth 6 accepted, layer 5 was refused with the depth warning
+  again. The accepted depth now covers every layer up to it.
+- The warning gives a worked size for the depth asked for. Lowering a
+  declared depth needs `--reason`.
+- An offer of more depth is for going past the declared depth, never
+  for stopping short of it.
+
 ## 2.5.3 (released 2026-12-29)
 
 - WebFetch can report a failed page as ordinary text, "Not fetched:
