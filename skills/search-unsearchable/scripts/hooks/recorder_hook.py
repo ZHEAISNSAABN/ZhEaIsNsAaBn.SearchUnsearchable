@@ -52,8 +52,9 @@ is_stuffed = cast(
     importlib.import_module("query_intake").is_stuffed,
 )
 PAGE_TOOL_WORDS = ("fetch", "browser", "open")
-# WebFetch answers a cross-host redirect with this notice, not a page.
-REDIRECT_NOTICE = "REDIRECT DETECTED"
+# WebFetch can answer with a notice instead of a page, as ordinary text
+# with no error flag. Compared with the start of the reply, lowercase.
+NOTICES = {"redirect detected": "redirect", "not fetched:": "not_fetched"}
 
 
 def _list_count(items: list[Any]) -> int:
@@ -89,26 +90,39 @@ def _http_failure(response: dict[str, Any]) -> str:
     return ""
 
 
+def _texts(response: object) -> list[str]:
+    """Text in a reply: a string, a known field, or content blocks."""
+    if isinstance(response, str):
+        return [response]
+    if isinstance(response, list):
+        return [text for item in response for text in _texts(item)]
+    if isinstance(response, dict):
+        return [text for key in ("result", "content", "text")
+                for text in _texts(response.get(key))]
+    return []
+
+
 def page_failure(payload: dict[str, Any]) -> str:
     """Why this fetch gave no page content; "" when it was opened.
 
-    A redirect notice and an empty body are not pages: the target has
-    to be opened in its own call, which is recorded then.
+    A redirect notice, a "Not fetched" notice, and an empty body are
+    not pages. A redirect target has to be opened in its own call,
+    which is recorded then.
     """
     if payload.get("hook_event_name") == "PostToolUseFailure" or payload.get("error"):
         return "error"
     response = payload.get("tool_response")
-    texts = [response] if isinstance(response, str) else []
     if isinstance(response, dict):
         if response.get("error") or response.get("is_error") is True:
             return "error"
         failure = _http_failure(response)
         if failure:
             return failure
-        texts = [response[key] for key in ("result", "content", "text")
-                 if isinstance(response.get(key), str)]
-    if any(text.lstrip().startswith(REDIRECT_NOTICE) for text in texts):
-        return "redirect"
+    texts = _texts(response)
+    for text in texts:
+        for notice, reason in NOTICES.items():
+            if text.lstrip().lower().startswith(notice):
+                return reason
     return "empty" if texts and not any(text.strip() for text in texts) else ""
 
 
