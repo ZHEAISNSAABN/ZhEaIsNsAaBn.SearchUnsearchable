@@ -1017,9 +1017,19 @@ class HookEvidence239Tests(unittest.TestCase):
 
     def test_redirect_or_empty_response_is_not_an_opened_page(self) -> None:
         notice = "REDIRECT DETECTED: The URL redirects to a different host."
+        not_fetched = ("Not fetched: https://www.printmag.com/?p=718753 failed at its site "
+                       "(client_error), and nothing of the page was retrieved.")
         cases = [({"code": 301, "result": notice}, "blocked", "redirect"),
                  ({"code": 200, "result": notice}, "blocked", "redirect"),
                  (notice, "blocked", "redirect"),
+                 # Verbatim WebFetch reply, seen live on 2026-12-29.
+                 (not_fetched, "blocked", "not_fetched"),
+                 ({"code": 200, "result": not_fetched}, "blocked", "not_fetched"),
+                 ([{"type": "text", "text": not_fetched}], "blocked", "not_fetched"),
+                 ({"content": [{"type": "text", "text": not_fetched}]},
+                  "blocked", "not_fetched"),
+                 ("The parcels were not fetched: a history", "opened", ""),
+                 ([{"type": "text", "text": "A real page"}], "opened", ""),
                  ({"code": 200, "bytes": 0, "result": " "}, "blocked", "empty"),
                  ("", "blocked", "empty"),
                  ({"code": 404, "result": "x"}, "blocked", "http 404"),
