@@ -22,7 +22,7 @@ nobody invents their own field names. A real fixture lives at
 | --- | --- |
 | `query` | `text` (default), `image`, `chart` |
 | `page` | no kind; outcome is `status` |
-| `event` | `phase`, `gap`, `provisional`, `blocked`, `saturation`, `depth_offer`, `depth_override`, `note`, `category`, `relation`, `script`, `decision`, `presentation`, `attestation`, `sections_read`, `audience`, `human_summary`, `human_summary_opt_out`, `vocabulary_orbit`, `parent_log`, `mode`, `out_of_scope` |
+| `event` | `phase`, `gap`, `provisional`, `blocked`, `saturation`, `depth_offer`, `depth_override`, `note`, `category`, `relation`, `script`, `decision`, `presentation`, `attestation`, `sections_read`, `audience`, `human_summary`, `human_summary_opt_out`, `vocabulary_orbit`, `parent_log`, `mode`, `out_of_scope`, `covered_elsewhere` |
 
 ## Fields
 
@@ -112,6 +112,8 @@ hand-typed count cannot hide a stuffed query.
   category tree where every category has its own executed search and
   opened page, and every category above was split, saturated, or put
   out of scope (`references/depth.md`). Relations add no depth.
+  `covered_elsewhere` names a category but leaves it owed. With no
+  finished layer the depth is 0. A full round has to log categories.
   Rounds attested below 2.5.0 keep the older counting rule, shown in
   `depth_rule`. A branch log answers for its own categories and their
   ancestors in the parent log.

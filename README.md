@@ -12,7 +12,7 @@ relations between categories, and ends with a coverage gate and a
 counted diagnostic. If your agent has ever designed from one case
 while a whole classification chart existed, this skill is the fix.
 
-> Status: public, MIT licensed. Version 2.5.1; the
+> Status: public, MIT licensed. Version 2.5.2; the
 > marketplace pins the latest promoted release.
 
 ## How it works
@@ -186,7 +186,7 @@ prints `STILL PROVISIONAL`, because the agent typed the evidence:
 <!-- sample-round -->
 ```bash
 python3 skills/search-unsearchable/scripts/round_log.py event mode light
-python3 skills/search-unsearchable/scripts/round_log.py event attestation "loaded" --skill-version 2.5.1 --audience human --enforcement none
+python3 skills/search-unsearchable/scripts/round_log.py event attestation "loaded" --skill-version 2.5.2 --audience human --enforcement none
 python3 skills/search-unsearchable/scripts/round_log.py event sections_read "core" --sections trigger_modes,presentation_contract,phase_0,phase_1,phase_2,phase_3,phase_4,phase_5,provisional_ledger,merged_intake_extraction
 python3 skills/search-unsearchable/scripts/query_intake.py "hairline types chart" --gate
 python3 skills/search-unsearchable/scripts/round_log.py event script "query_intake gate ran" --script query_intake
@@ -391,7 +391,7 @@ Details:
 
 ## Version
 
-2.5.1, unreleased. History in [CHANGELOG.md](CHANGELOG.md).
+2.5.2, unreleased. History in [CHANGELOG.md](CHANGELOG.md).
 
 ## Licence
 

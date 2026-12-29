@@ -7,6 +7,8 @@ layer-1 categories, however they are numbered.
 A layer is reached when every category in it has its own executed search
 and its own opened page, and every category above it was split further,
 marked saturated (nothing left to split), or put out of scope by name.
+A category covered in another round or by another category's page is
+in scope but not searched here, so it is named and still owed.
 The agent types the parent names, so this proves the tree is complete
 and searched, not that a subcategory truly belongs to its parent.
 
@@ -18,6 +20,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 TREE_SINCE = (2, 5, 0)
+EARNED_FIRST_LAYER_SINCE = (2, 5, 2)
+CLOSING_KINDS = ("saturation", "out_of_scope", "covered_elsewhere")
 
 
 @dataclass
@@ -31,6 +35,7 @@ class Node:
     opened: bool = False
     saturated: bool = False
     out_of_scope: bool = False
+    covered_elsewhere: bool = False
 
     @property
     def evidenced(self) -> bool:
@@ -40,6 +45,8 @@ class Node:
     def status(self) -> str:
         if self.out_of_scope:
             return "out_of_scope"
+        if not self.evidenced and self.covered_elsewhere:
+            return "covered_elsewhere"
         if not self.evidenced:
             return "not_searched" if not self.searched else "no_page_opened"
         return "saturated" if self.saturated else "searched"
@@ -95,13 +102,15 @@ def build(events: list[dict[str, object]], executed: list[dict[str, object]],
             used.add(url)
             node.opened = True
     for event in events:
-        if event.get("kind") not in ("saturation", "out_of_scope") or not event.get("category"):
+        if event.get("kind") not in CLOSING_KINDS or not event.get("category"):
             continue
         node = nodes.get(key(event["category"]))
         if node is None:
             problems.append(f"{event['kind']} names unknown category {event['category']!r}")
         elif event["kind"] == "saturation":
             node.saturated = True
+        elif event["kind"] == "covered_elsewhere":
+            node.covered_elsewhere = True
         else:
             node.out_of_scope = True
     return nodes, [p for p in problems if p]

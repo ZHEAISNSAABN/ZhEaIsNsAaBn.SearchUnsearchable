@@ -106,6 +106,51 @@ class TreeDepthTest(unittest.TestCase):
         self.assertIn({"category": "position", "layer": 1, "status": "out_of_scope",
                        "parent": ""}, report["category_tree"])
 
+    def test_depth_one_needs_a_page_for_every_category(self) -> None:
+        listing = [listed("shape"), listed("position"),
+                   *searched("shape", page=False), *searched("position", page=False)]
+        loose: Event = {"type": "page", "url": "https://example.invalid/any",
+                        "status": "opened"}
+        for start in ([], [mode(1)]):
+            report = self.depth(*start, *listing, loose)
+            self.assertEqual((report["computed_depth"], report["depth_provisional"]), (0, True))
+            self.assertFalse(report["compliance_floors"]["computed_depth_evidence"])
+            self.assertEqual(len(report["depth_open_branches"]), 2)
+        self.assertFalse(self.depth(mode(1), *layer_1())["depth_provisional"])
+
+    def test_rounds_before_252_keep_depth_one(self) -> None:
+        for version, depth in (("2.5.1", 1), ("2.5.2", 0)):
+            attested: Event = {"type": "event", "kind": "attestation", "message": "loaded",
+                               "skill_version": version, "expected_version": version}
+            report = self.depth(attested, listed("shape"), *searched("shape", page=False))
+            self.assertEqual(report["computed_depth"], depth, version)
+
+    def test_branch_log_uses_its_parents_version_and_mode(self) -> None:
+        parent: list[Event] = [mode(1), {"type": "event", "kind": "attestation",
+                               "message": "loaded", "skill_version": "2.5.1",
+                               "expected_version": "2.5.1"}]
+        query: Event = {**searched("x")[0], "category": ""}
+        self.assertEqual(round_log.summarize([query], parent)["computed_depth"], 1)
+        parent[1].update(skill_version="2.5.2", expected_version="2.5.2")
+        report = round_log.summarize([query], parent)
+        self.assertEqual(report["depth_problems"], ["full round logged no categories"])
+
+    def test_only_a_light_round_may_log_no_categories(self) -> None:
+        query: Event = {**searched("x")[0], "category": ""}
+        light: Event = {"type": "event", "kind": "mode", "message": "light", "mode": "light"}
+        self.assertFalse(self.depth(light, query)["depth_provisional"])
+        report = self.depth(mode(1), query)
+        self.assertEqual(report["depth_problems"], ["full round logged no categories"])
+        self.assertTrue(report["depth_provisional"])
+
+    def test_covered_elsewhere_is_named_and_still_owed(self) -> None:
+        events = [mode(1), listed("shape"), listed("position"), *searched("shape"),
+                  closed("position", "covered_elsewhere")]
+        report = self.depth(*events)
+        self.assertEqual(report["depth_open_branches"], ["position: covered elsewhere"])
+        self.assertTrue(report["depth_provisional"])
+        self.assertFalse(self.depth(*events, *searched("position"))["depth_provisional"])
+
     def test_search_without_a_page_is_not_enough(self) -> None:
         report = self.depth(mode(1), listed("shape"), listed("position"),
                             *searched("shape"), *searched("position", page=False))
@@ -182,8 +227,9 @@ class TreeCommandTest(unittest.TestCase):
         for words in (["colour", "--depth", "2"], ["x", "--parent", "nowhere"],
                       ["shape", "--parent", "shape"], ["y", "--parent", "shape", "--depth", "3"]):
             self.assertEqual(self.run_log("event", "category", *words).returncode, 1, words)
-        self.assertEqual(self.run_log("event", "out_of_scope", "no", "--category", "zzz")
-                         .returncode, 1)
+        for kind in ("out_of_scope", "covered_elsewhere"):
+            self.assertEqual(self.run_log("event", kind, "no", "--category", "zzz")
+                             .returncode, 1)
         self.assertEqual(self.run_log("event", "mode", "full", "--target-depth", "6")
                          .returncode, 1)
 

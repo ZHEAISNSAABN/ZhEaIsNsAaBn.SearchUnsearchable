@@ -11,6 +11,8 @@ form: decision, mode, depth, saturation object, stop rule.
 - Review type: scoping map, taxonomy enumeration, verification, or
   systematic-style answer. A scoping map must never be reported as
   a systematic answer.
+- Written fresh for each round, with its main categories. A protocol
+  left from an earlier round does not lock a new one.
 - Budget mode, declared depth (soft cap 4; above it, the recorded
   user go-ahead and depth_override event), per-layer caps.
 - Saturation object declared: code saturation (category list

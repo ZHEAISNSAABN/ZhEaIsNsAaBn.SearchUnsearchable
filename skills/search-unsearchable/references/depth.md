@@ -18,6 +18,8 @@ above, for every category there, not one chosen branch.
 - **A branch ends** when it is saturated (no subcategories left) or
   put out of scope by name and reason. When every branch has ended,
   the round stops, even above the declared depth.
+- **Covered elsewhere** (an earlier round, another category's page) does
+  not end a branch. It is reported and still owed in this round.
 - **Not depth:** more topics side by side. Ten topics numbered 1 to 10
   are ten main categories, so depth 1.
 - **Depth above 4 is a soft cap: warn once, then obey.** Depth
