@@ -1,7 +1,7 @@
 ---
 name: search-unsearchable
 origin: https://github.com/ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable
-version: 2.4.0
+version: 2.5.2
 content_hash: placeholder-filled-at-packaging
 allowed-tools: web search, page opening, image search, bundled scripts
 permissions:
@@ -151,8 +151,11 @@ parts with separate stop rules.
 
 ## Depth parameter
 
-Depth is recursion layers of categorize then deep search per
-category showing sub-structure. Default depth 2 in
+Depth is subcategories of the category above, never more topics side
+by side. Layer 1 is the main categories of the topic. Layer 2 is the
+subcategories of every one of those, layer 3 the subcategories of
+those, until the declared depth or until nothing is left to split.
+Ten unrelated topics are depth 1. Default depth 2 in
 knowledge/evidence mode; depth 1 in tool/model selection and
 production modes unless the user raises it. The user may set any
 depth, declared in the Phase 0 map. Depth 4 is a soft cap, not a
@@ -171,8 +174,28 @@ enumeration queries returning the same category list stops that
 branch at any depth), per-layer caps on enumeration queries, deep
 queries, and pages opened, sequential page opens only, identical
 source appraisal and status rules at every layer, and a coverage
-gate ending the round. Record the layer on every round log event
-(`--depth N`); saturation stops are `event saturation` entries.
+gate ending the round. Log it as a tree:
+
+1. `event mode full --target-depth N` declares the depth. Above 4,
+   after the user says go ahead, add `--override` on that same line;
+   without it no mode is saved and search stays denied.
+2. List every category at a layer first: `event category "shape"`,
+   and below it `event category "straight" --parent "shape"`. The
+   layer comes from the parent, not from a number you type.
+3. Before searching one, declare it again (`event category
+   "straight"`): the recorder puts it on the searches and pages that
+   follow. Each needs its own search and its own opened page.
+4. Then split it, or close it: `event saturation "..." --category X`
+   when it has no subcategories, `event out_of_scope "<reason>"
+   --category X` when the question does not need it.
+5. Never use out_of_scope for a category you read in an earlier round
+   or on another category's page. Log `event covered_elsewhere
+   "<where>" --category X`: it is named in the report and still owed,
+   so search it here or deliver the round as incomplete.
+
+A layer, the first included, counts only when every category in it is searched and every
+one above it is split or closed. `depth_open_branches` names what is
+still owed; one long branch does not make the round deep.
 At the coverage gate, unclear or inaccurate data (high
 provisional ratio, unverified relations, thin categories,
 branches capped while still splitting) obliges an offer of a
@@ -474,9 +497,8 @@ scripts carry the bookkeeping, standard library only:
   host_fetch`, host WebFetch or browser when the shell has no open
   web) counts without extract_page, labelled by method, at
   supported ceiling: host_fetch-only pages cannot carry verified
-  conclusions. Depth is computed from distinct searched categories,
-  distinct opened pages, and relations (`event relation`), and every
-  layer needs its own executed query;
+  conclusions. Depth is computed from the category tree (see Depth
+  parameter); relations are reported and add no depth;
   an asserted depth above the computed depth is provisional.
   Batch-written logs (more than 5 queries in 1 second, page events
   within 0.2 seconds) fail integrity, and so does the sleep-paced
@@ -692,14 +714,11 @@ hooks, else `scripts/log_as_you_go.py`, which stamps events at
 execution time with no backdating flag and fails loud on unknown
 flags before writing anything. Batch-writing a branch log after
 searching fails `not_batch_written`, uniform sleep-paced spacing
-included. Computed depth scales past the soft cap: depth N needs
-N categories, N opened pages, and N-2 verified relations (depth 8:
-8/8/6, depth 10: 10/10/8) with an executed query at every layer from
-1 to N, and asserted depth above 4 passes only
+included. Computed depth comes from the category tree at any depth, and asserted depth above 4 passes only
 with a recorded `depth_override`; without the override it stays
 provisional however much evidence exists.
 
-## Hook enforcement (2.4.0)
+## Hook enforcement (2.5.0)
 
 A Claude Code plugin install registers the hooks already. Loading this
 skill arms them for the session: WebSearch is denied until a mode is
@@ -715,10 +734,11 @@ and searches yourself. WebFetch is never denied, and is recorded only
 once a mode is declared. On a host without hooks, follow the same
 order by rule, with enforcement `none`: the round stays provisional.
 In hook mode do not log searches or host page opens yourself; the
-recorder does, and a typed duplicate fails `hook_evidence_source`.
+recorder does. A typed duplicate beside signed recorder queries is excluded from searches/executed/categories/depth, named in `duplicate_query_problems`, and fails `no_typed_duplicate_queries`; the query CLI and log-as-you-go wrapper refuse typed appends once signed queries exist.
 Before each layer or category, declare it with `round_log.py event
-category "<name>" --category "<name>" --depth N`: the recorder stamps
-that layer and category on the searches that follow. Declare
+category "<name>"` (`--parent "<category>"` the first time, below layer
+1): the recorder stamps that layer and category on the searches and
+pages that follow. Declare
 enforcement `hook` only after seeing a recorded event with a `sig`.
 
 On other hosts that support hooks, wire `scripts/hooks/query_gate_hook.py`
@@ -727,7 +747,7 @@ they execute, never gated after searching. Wire
 `scripts/hooks/recorder_hook.py` as PostToolUse: it writes query
 and page evidence from real tool calls (query, results count,
 invocation_id inherited), source `hook_recorder`. The recorder
-reads two environment variables (declared `env` permission):
+and `round_log.py` read two environment variables (declared `env` permission):
 `SEARCH_UNSEARCHABLE_ROUND_LOG` for the log path and
 `SEARCH_UNSEARCHABLE_KEY_FILE` for the signing key, default
 `~/.search-unsearchable/recorder.key`, created on first use. It

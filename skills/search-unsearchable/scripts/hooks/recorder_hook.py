@@ -52,6 +52,8 @@ is_stuffed = cast(
     importlib.import_module("query_intake").is_stuffed,
 )
 PAGE_TOOL_WORDS = ("fetch", "browser", "open")
+# WebFetch answers a cross-host redirect with this notice, not a page.
+REDIRECT_NOTICE = "REDIRECT DETECTED"
 
 
 def _list_count(items: list[Any]) -> int:
@@ -78,19 +80,36 @@ def result_count(response: object) -> int:
     return 0
 
 
-def page_status(payload: dict[str, Any]) -> str:
-    """Opened only when the host reports no failure for the fetch."""
+def _http_failure(response: dict[str, Any]) -> str:
+    """Why the status code means no page was read, or ""."""
+    for key in ("code", "status_code", "status"):
+        value = response.get(key)
+        if isinstance(value, int) and not isinstance(value, bool) and value >= 300:
+            return "redirect" if value < 400 else f"http {value}"
+    return ""
+
+
+def page_failure(payload: dict[str, Any]) -> str:
+    """Why this fetch gave no page content; "" when it was opened.
+
+    A redirect notice and an empty body are not pages: the target has
+    to be opened in its own call, which is recorded then.
+    """
     if payload.get("hook_event_name") == "PostToolUseFailure" or payload.get("error"):
-        return "blocked"
+        return "error"
     response = payload.get("tool_response")
+    texts = [response] if isinstance(response, str) else []
     if isinstance(response, dict):
         if response.get("error") or response.get("is_error") is True:
-            return "blocked"
-        for key in ("code", "status_code", "status"):
-            value = response.get(key)
-            if isinstance(value, int) and not isinstance(value, bool) and value >= 400:
-                return "blocked"
-    return "opened"
+            return "error"
+        failure = _http_failure(response)
+        if failure:
+            return failure
+        texts = [response[key] for key in ("result", "content", "text")
+                 if isinstance(response.get(key), str)]
+    if any(text.lstrip().startswith(REDIRECT_NOTICE) for text in texts):
+        return "redirect"
+    return "empty" if texts and not any(text.strip() for text in texts) else ""
 
 
 def round_context(log: Path) -> tuple[int, str]:
@@ -111,9 +130,12 @@ def build_event(payload: dict[str, Any], log: Path) -> dict[str, object] | None:
     url = str(tool_input.get("url") or "") if isinstance(tool_input, dict) else ""
     depth, category = round_context(log)
     if url and any(word in tool for word in PAGE_TOOL_WORDS):
-        return {"type": "page", "url": url, "status": page_status(payload),
+        failure = page_failure(payload)
+        return {"type": "page", "url": url,
+                "status": "blocked" if failure else "opened", "reason": failure,
                 "method": "browser_load" if "browser" in tool else "host_fetch",
-                "source": "hook_recorder", "depth": depth, "at": stamp}
+                "source": "hook_recorder", "category": category,
+                "depth": depth, "at": stamp}
     query = extract_query(payload)
     if not query or payload.get("hook_event_name") == "PostToolUseFailure":
         return None

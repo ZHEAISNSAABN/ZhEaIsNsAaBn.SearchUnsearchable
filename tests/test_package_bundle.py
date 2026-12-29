@@ -132,8 +132,17 @@ class BundleComplianceFloorsTest(unittest.TestCase):
             summary = json.loads(checked.stdout)
             self.assertTrue(summary["all_floors_pass"])
             self.assertTrue(all(summary["compliance_floors"].values()))
-            # A stuffed query searched as written breaks the floor.
-            run("query", "one two three four five six seven eight")
+            # Typed appends are refused once signed recorder evidence
+            # exists; a hand-appended typed duplicate breaks the floor.
+            refused = run("query", "one two three four five six seven eight")
+            self.assertEqual(refused.returncode, 1)
+            self.assertIn("typed query refused", refused.stderr)
+            lines = [json.loads(line) for line in Path(log).read_text().splitlines()]
+            duplicate = dict(lines[3], seq=len(lines) + 1)
+            duplicate.pop("sig", None)
+            duplicate.pop("source", None)
+            Path(log).write_text(
+                "\n".join(json.dumps(e) for e in [*lines, duplicate]) + "\n")
             failed = run("check")
             self.assertEqual(failed.returncode, 2)
             self.assertIn("COMPLIANCE FLOORS FAILED", failed.stderr)

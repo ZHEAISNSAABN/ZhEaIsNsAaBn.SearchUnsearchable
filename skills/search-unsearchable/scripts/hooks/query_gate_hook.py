@@ -127,7 +127,8 @@ def undeclared_message(payload: dict[str, Any]) -> str:
     message = ("search-unsearchable is loaded but no mode is declared, so search "
                f"is denied. Declare one, then search again: {command} (use skip "
                "for one known fact, light for a bounded check, full for anything "
-               "you will design, build, buy or publish)")
+               "you will design, build, buy or publish). Pass the same --file to "
+               "every round_log.py call this round")
     if log.exists():
         message += (f". {log.as_posix()} already holds an older round: for a new "
                     "one, rename that file first")

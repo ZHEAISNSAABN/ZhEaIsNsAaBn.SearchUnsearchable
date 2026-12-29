@@ -4,6 +4,51 @@ SearchUnsearchable, a taxonomy-first search skill for AI agents.
 Versions before public release; dates are when each version was adopted
 in real research rounds.
 
+## 2.5.2 (released 2026-12-29)
+
+- Depth 1 has to be earned: every main category needs its own search
+  and opened page. A round with none finished scores 0 and fails,
+  where it had passed as depth 1. A full round must log categories.
+  Rounds attested before 2.5.2 keep their result.
+- `event covered_elsewhere` names a category read in another round or
+  on another category's page. It stays owed, so skipped work no longer
+  has to be filed as out of scope.
+
+## 2.5.1 (released 2026-12-29)
+
+- The recorder logged a redirect notice or an empty response as an
+  opened page, so it could count as evidence for a category. Both are
+  now `blocked`, with a `reason`; the redirect target counts when it is
+  opened itself. Logs already recorded are not changed.
+- SKILL.md says a target depth above 4 needs `--override` on the mode
+  line itself.
+
+## 2.5.0 (released 2026-12-29)
+
+- Depth now means subcategories of the category above, for every
+  category. A real round of ten side-by-side topics, numbered 1 to 10,
+  had passed as depth 10; it now scores 1 and fails.
+- `event category "<sub>" --parent "<category>"` builds the tree and
+  sets the layer. `--target-depth` on the mode event declares the
+  depth. `event out_of_scope` closes a category by name.
+- The summary reports `category_tree`, `deepest_branch`,
+  `depth_result`, and `depth_open_branches`. Relations add no depth.
+- Pages carry the category they were opened for, from the recorder too.
+- `round_log.py` writes to `SEARCH_UNSEARCHABLE_ROUND_LOG` when set, as
+  the hooks do, and says so when a mode lands in a file the hooks do
+  not watch.
+- Behaviour change: a round attested as 2.5.0 or later must log its
+  categories to claim any depth above 1. Older logs keep their result.
+
+## 2.4.1 (released 2026-12-29)
+
+- Typed query copies beside signed recorder queries no longer inflate
+  the diagnostic: searches and executed counts are the signed recorder
+  count, duplicates are named in `duplicate_query_problems`, fail
+  `no_typed_duplicate_queries`, and make the round provisional. The
+  query CLI and log-as-you-go wrapper refuse typed appends once signed
+  recorder queries exist.
+
 ## 2.4.0 (released 2026-12-28)
 
 - Loading the skill arms the hooks for that session, by the Skill tool

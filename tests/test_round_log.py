@@ -817,6 +817,7 @@ class FixSlice238Tests(unittest.TestCase):
             passing = (REPO_ROOT / "examples"
                        / f"round-log-depth{depth}-override-passing.jsonl")
             summary = round_log.summarize(round_log.read_events(passing))
+            self.assertEqual(summary["depth_rule"], "category tree")
             self.assertEqual(summary["computed_depth"], depth)
             self.assertFalse(summary["depth_provisional"])
             self.assertTrue(summary["all_floors_pass"])
@@ -982,11 +983,14 @@ class HookEvidence239Tests(unittest.TestCase):
     def test_recorder_and_wrapper_run_the_gate(self) -> None:
         stuffed = "female hairline shape aesthetics age 40 trichology natural design"
         self.search(stuffed)
+        wrapper_log = Path(self.temp.name) / "wrapper-log.jsonl"
         subprocess.run([sys.executable, str(SCRIPT.parent / "log_as_you_go.py"),
-                        "--file", str(self.log), "query", stuffed,
+                        "--file", str(wrapper_log), "query", stuffed,
                         "--results", "1"], capture_output=True, check=True)
-        self.assertEqual([e["intake_gate"] for e in round_log.read_events(self.log)],
-                         ["failed", "failed"])
+        self.assertEqual(round_log.read_events(self.log)[0]["intake_gate"],
+                         "failed")
+        self.assertEqual(round_log.read_events(wrapper_log)[0]["intake_gate"],
+                         "failed")
 
     def test_claimed_gate_is_recomputed(self) -> None:
         problems = round_log.intake_problems(
@@ -1010,6 +1014,37 @@ class HookEvidence239Tests(unittest.TestCase):
         self.hook("recorder_hook.py", **call, tool_response={"code": 200})
         self.assertEqual([e["status"] for e in round_log.read_events(self.log)],
                          ["blocked", "blocked", "opened"])
+
+    def test_redirect_or_empty_response_is_not_an_opened_page(self) -> None:
+        notice = "REDIRECT DETECTED: The URL redirects to a different host."
+        cases = [({"code": 301, "result": notice}, "blocked", "redirect"),
+                 ({"code": 200, "result": notice}, "blocked", "redirect"),
+                 (notice, "blocked", "redirect"),
+                 ({"code": 200, "bytes": 0, "result": " "}, "blocked", "empty"),
+                 ("", "blocked", "empty"),
+                 ({"code": 404, "result": "x"}, "blocked", "http 404"),
+                 ({"code": 200, "result": f"An article about {notice}"}, "opened", ""),
+                 ({"code": 200}, "opened", "")]
+        for number, (response, _, _) in enumerate(cases):
+            self.hook("recorder_hook.py", tool_name="WebFetch", tool_response=response,
+                      tool_input={"url": f"https://example.com/{number}"})
+        self.assertEqual(
+            [(e["status"], e["reason"]) for e in round_log.read_events(self.log)],
+            [(status, reason) for _, status, reason in cases])
+
+    def test_redirect_does_not_complete_a_category(self) -> None:
+        round_log.append_event(self.log, {
+            "type": "event", "kind": "category", "category": "curves",
+            "message": "curves", "at": "2026-12-28T10:00:00+00:00"})
+        self.search("logo curves types")
+        for url, response in (("https://a.example/old", {"code": 301, "result": "moved"}),
+                              ("https://b.example/new", {"code": 200, "result": "text"})):
+            owed = round_log.summarize(round_log.read_events(self.log))["depth_open_branches"]
+            self.assertEqual(owed, ["curves: no page opened"])
+            self.hook("recorder_hook.py", tool_name="WebFetch",
+                      tool_input={"url": url}, tool_response=response)
+        owed = round_log.summarize(round_log.read_events(self.log))["depth_open_branches"]
+        self.assertEqual(owed, [])
 
     def test_recorder_takes_layer_from_declared_category(self) -> None:
         round_log.append_event(self.log, {
@@ -1067,20 +1102,25 @@ class HookEvidence239Tests(unittest.TestCase):
                            "depth": i if layered else 1,
                            "executed_at": "2026-12-28T10:00:00+00:00"})
             events.append({"type": "page", "url": f"https://example.invalid/{i}",
-                           "status": "opened", "depth": 1})
+                           "status": "opened", "depth": 1,
+                           "category": f"category{i}"})
             events.append({"type": "event", "kind": "relation", "message": f"r{i}"})
         return events
 
     def test_flat_categories_are_not_depth(self) -> None:
         self.assertEqual(round_log.summarize(self.flat_round(False))["computed_depth"], 1)
-        self.assertEqual(round_log.summarize(self.flat_round(True))["computed_depth"], 8)
+        # Numbering unrelated topics 1 to 8 does not make them layers.
+        numbered = round_log.summarize(self.flat_round(True))
+        self.assertEqual(numbered["computed_depth"], 1)
+        self.assertTrue(numbered["depth_provisional"])
 
     def test_repeated_evidence_counts_once(self) -> None:
         events = self.flat_round(True)
         for event in events:
             if event["type"] == "page":
                 event["url"] = "https://example.invalid/same"
-        self.assertEqual(round_log.summarize(events)["computed_depth"], 1)
+        # One page finishes one of eight categories, so no layer is done.
+        self.assertEqual(round_log.summarize(events)["computed_depth"], 0)
 
 
 class ReadmeClaimsTests(unittest.TestCase):
@@ -1111,3 +1151,59 @@ class ReadmeClaimsTests(unittest.TestCase):
                     cwd=tmp, capture_output=True, text=True, check=False)
                 self.assertEqual(done.returncode, 0, f"{line}: {done.stderr}")
             self.assertIn("STILL PROVISIONAL", done.stderr)
+
+
+class TypedDuplicate241Tests(unittest.TestCase):
+    """2.4.1: typed copies beside signed recorder queries never count."""
+
+    def test_41_logged_24_signed_counts_24_and_fails_floor(self) -> None:
+        events = ExecutionEvidenceTests().evidenced_events()
+        signed = events[3]
+        extra_signed = []
+        for i in range(23):
+            q = dict(signed, query=f"topic{i} types chart", seq=10 + i,
+                     category=f"cat{i}",
+                     at=f"2026-12-23T12:{10 + i:02d}:00+00:00",
+                     executed_at=f"2026-12-23T12:{10 + i:02d}:00+00:00")
+            extra_signed.append(q)
+        events[3:4] = [signed, *sign_all(extra_signed)]
+        for i in range(17):
+            events.append(
+                {"type": "query", "query": f"typed{i} types chart",
+                 "words": 3, "kind": "text", "results": 4,
+                 "executed_at": "2026-12-23T13:00:00+00:00",
+                 "intake_gate": "passed", "category": "typed-only",
+                 "invocation_id": "inv-test-1", "seq": 100 + i, "depth": 1,
+                 "at": f"2026-12-23T13:{i:02d}:00+00:00"})
+        summary = round_log.summarize(events)
+        self.assertEqual(summary["logged_queries"], 41)
+        self.assertEqual(summary["signed_queries"], 24)
+        self.assertEqual(summary["searches"], 24)
+        self.assertEqual(summary["executed_queries"], 24)
+        self.assertEqual(summary["duplicate_typed_queries"], 17)
+        self.assertEqual(len(summary["duplicate_query_problems"]), 17)
+        self.assertNotIn("typed-only", summary["categories_found"])
+        self.assertFalse(
+            summary["compliance_floors"]["no_typed_duplicate_queries"])
+        self.assertFalse(summary["all_floors_pass"])
+        self.assertEqual(summary["diagnostic_status"], "provisional")
+
+    def test_cli_and_wrapper_refuse_typed_append_after_signed(self) -> None:
+        events = ExecutionEvidenceTests().evidenced_events()
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "round-log.jsonl"
+            log.write_text("\n".join(json.dumps(e) for e in events) + "\n")
+            env = dict(os.environ,
+                       SEARCH_UNSEARCHABLE_KEY_FILE=str(FIXTURE_KEY))
+            for command in (
+                    [sys.executable, str(SCRIPT), "--file", str(log),
+                     "query", "typed types chart", "--results", "3"],
+                    [sys.executable, str(SCRIPT.parent / "log_as_you_go.py"),
+                     "--file", str(log), "query", "typed types chart",
+                     "--results", "3"]):
+                completed = subprocess.run(
+                    command, capture_output=True, text=True, env=env,
+                    check=False)
+                self.assertEqual(completed.returncode, 1)
+                self.assertIn("typed query refused", completed.stderr)
+            self.assertEqual(len(round_log.read_events(log)), len(events))
