@@ -1,7 +1,7 @@
 ---
 name: search-unsearchable
 origin: https://github.com/ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable
-version: 2.5.1
+version: 2.5.2
 content_hash: placeholder-filled-at-packaging
 allowed-tools: web search, page opening, image search, bundled scripts
 permissions:
@@ -187,9 +187,13 @@ gate ending the round. Log it as a tree:
    follow. Each needs its own search and its own opened page.
 4. Then split it, or close it: `event saturation "..." --category X`
    when it has no subcategories, `event out_of_scope "<reason>"
-   --category X` when it is left out on purpose.
+   --category X` when the question does not need it.
+5. Never use out_of_scope for a category you read in an earlier round
+   or on another category's page. Log `event covered_elsewhere
+   "<where>" --category X`: it is named in the report and still owed,
+   so search it here or deliver the round as incomplete.
 
-A layer counts only when every category in it is searched and every
+A layer, the first included, counts only when every category in it is searched and every
 one above it is split or closed. `depth_open_branches` names what is
 still owed; one long branch does not make the round deep.
 At the coverage gate, unclear or inaccurate data (high

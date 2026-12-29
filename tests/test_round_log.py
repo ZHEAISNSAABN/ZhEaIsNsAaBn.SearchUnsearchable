@@ -1102,7 +1102,8 @@ class HookEvidence239Tests(unittest.TestCase):
                            "depth": i if layered else 1,
                            "executed_at": "2026-12-28T10:00:00+00:00"})
             events.append({"type": "page", "url": f"https://example.invalid/{i}",
-                           "status": "opened", "depth": 1})
+                           "status": "opened", "depth": 1,
+                           "category": f"category{i}"})
             events.append({"type": "event", "kind": "relation", "message": f"r{i}"})
         return events
 
@@ -1118,7 +1119,8 @@ class HookEvidence239Tests(unittest.TestCase):
         for event in events:
             if event["type"] == "page":
                 event["url"] = "https://example.invalid/same"
-        self.assertEqual(round_log.summarize(events)["computed_depth"], 1)
+        # One page finishes one of eight categories, so no layer is done.
+        self.assertEqual(round_log.summarize(events)["computed_depth"], 0)
 
 
 class ReadmeClaimsTests(unittest.TestCase):

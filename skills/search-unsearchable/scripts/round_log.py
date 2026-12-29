@@ -53,7 +53,7 @@ EVENT_KINDS = ("phase", "gap", "provisional", "blocked", "saturation",
                "relation", "script", "decision", "presentation",
                "attestation", "sections_read", "audience", "human_summary",
                "human_summary_opt_out", "vocabulary_orbit", "parent_log",
-               "mode", "out_of_scope")
+               "mode", "out_of_scope", "covered_elsewhere")
 MODES = ("skip", "light", "full")  # lightest first
 PRESENTATION_MODES = ("native_picker", "plain_fallback")
 AUDIENCES = ("human", "ai_consumer")
@@ -63,7 +63,7 @@ BATCH_QUERY_WINDOW_SECONDS = 1.0
 BATCH_PAGE_WINDOW_SECONDS = 0.2
 SOFT_CAP_DEPTH = 4
 MEDIAN_WORDS_CEILING = 6
-SKILL_VERSION = "2.5.1"
+SKILL_VERSION = "2.5.2"
 LOG_ENV = "SEARCH_UNSEARCHABLE_ROUND_LOG"
 PAGE_METHODS = ("extract_page", "host_fetch", "browser_load")
 ENFORCEMENT_MODES = ("none", "hook")
@@ -773,6 +773,12 @@ def uses_tree(attested: str) -> bool:
     return version is None or version >= category_tree.TREE_SINCE
 
 
+def first_layer_is_free(attested: str) -> bool:
+    """Before 2.5.2 any search or page was enough for depth 1."""
+    version = _version_tuple(attested)
+    return version is not None and version < category_tree.EARNED_FIRST_LAYER_SINCE
+
+
 def target_depth(notes: list[dict[str, object]]) -> int:
     """Latest depth declared for the round; 0 when none was."""
     return next((t for n in reversed(notes)
@@ -798,8 +804,16 @@ def tree_report(events: list[dict[str, object]], queries: list[dict[str, object]
                     if (e.get("type") != "event" or e.get("kind") == "category")
                     and isinstance((d := e.get("depth")), int)), default=0)
     reached = category_tree.reached_depth(nodes)
-    if not reached and (executed or opened):
-        reached = 1
+    if nodes:
+        asserted = max(asserted, 1)
+    if first_layer_is_free(attestation_problems([*parents, *notes])[0]):
+        reached = reached or int(bool(executed or opened))
+    elif not nodes and (executed or opened):
+        # A light round may log no categories; a full one has to.
+        if mode_evidence([*parents, *notes])[0] == "full":
+            problems.append("full round logged no categories")
+        else:
+            reached = 1
     target = target_depth(notes)
     owed = category_tree.open_branches(nodes, target or asserted)
     return {
@@ -1097,8 +1111,9 @@ def known_layer(path: Path, category: str) -> int:
 
 def category_fields(path: Path, args: argparse.Namespace) -> dict[str, object]:
     """Place an event in the tree; refuse one that has no place there."""
-    if args.kind == "out_of_scope" and not known_layer(path, args.category):
-        raise RoundLogError("out_of_scope needs --category naming a declared category")
+    if (args.kind in ("out_of_scope", "covered_elsewhere")
+            and not known_layer(path, args.category)):
+        raise RoundLogError(f"{args.kind} needs --category naming a declared category")
     if args.kind != "category":
         return {"depth": check_depth(known_layer(path, args.category) or args.depth,
                                      args.override)}

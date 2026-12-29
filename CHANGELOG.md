@@ -4,6 +4,16 @@ SearchUnsearchable, a taxonomy-first search skill for AI agents.
 Versions before public release; dates are when each version was adopted
 in real research rounds.
 
+## 2.5.2 (unreleased)
+
+- Depth 1 has to be earned: every main category needs its own search
+  and opened page. A round with none finished scores 0 and fails,
+  where it had passed as depth 1. A full round must log categories.
+  Rounds attested before 2.5.2 keep their result.
+- `event covered_elsewhere` names a category read in another round or
+  on another category's page. It stays owed, so skipped work no longer
+  has to be filed as out of scope.
+
 ## 2.5.1 (released 2026-12-29)
 
 - The recorder logged a redirect notice or an empty response as an
