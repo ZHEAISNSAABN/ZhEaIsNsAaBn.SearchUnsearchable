@@ -1,7 +1,7 @@
 ---
 name: search-unsearchable
 origin: https://github.com/ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable
-version: 2.5.2
+version: 2.5.3
 content_hash: placeholder-filled-at-packaging
 allowed-tools: web search, page opening, image search, bundled scripts
 permissions:
