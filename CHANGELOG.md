@@ -4,7 +4,7 @@ SearchUnsearchable, a taxonomy-first search skill for AI agents.
 Versions before public release; dates are when each version was adopted
 in real research rounds.
 
-## 2.5.1 (unreleased)
+## 2.5.1 (released 2026-12-29)
 
 - The recorder logged a redirect notice or an empty response as an
   opened page, so it could count as evidence for a category. Both are
@@ -13,7 +13,7 @@ in real research rounds.
 - SKILL.md says a target depth above 4 needs `--override` on the mode
   line itself.
 
-## 2.5.0 (unreleased)
+## 2.5.0 (released 2026-12-29)
 
 - Depth now means subcategories of the category above, for every
   category. A real round of ten side-by-side topics, numbered 1 to 10,
@@ -30,7 +30,7 @@ in real research rounds.
 - Behaviour change: a round attested as 2.5.0 or later must log its
   categories to claim any depth above 1. Older logs keep their result.
 
-## 2.4.1 (unreleased)
+## 2.4.1 (released 2026-12-29)
 
 - Typed query copies beside signed recorder queries no longer inflate
   the diagnostic: searches and executed counts are the signed recorder
