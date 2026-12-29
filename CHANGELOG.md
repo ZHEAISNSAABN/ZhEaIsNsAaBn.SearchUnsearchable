@@ -4,6 +4,15 @@ SearchUnsearchable, a taxonomy-first search skill for AI agents.
 Versions before public release; dates are when each version was adopted
 in real research rounds.
 
+## 2.5.1 (unreleased)
+
+- The recorder logged a redirect notice or an empty response as an
+  opened page, so it could count as evidence for a category. Both are
+  now `blocked`, with a `reason`; the redirect target counts when it is
+  opened itself. Logs already recorded are not changed.
+- SKILL.md says a target depth above 4 needs `--override` on the mode
+  line itself.
+
 ## 2.5.0 (unreleased)
 
 - Depth now means subcategories of the category above, for every

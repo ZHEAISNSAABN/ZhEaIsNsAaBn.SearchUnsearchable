@@ -1,7 +1,7 @@
 ---
 name: search-unsearchable
 origin: https://github.com/ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable
-version: 2.5.0
+version: 2.5.1
 content_hash: placeholder-filled-at-packaging
 allowed-tools: web search, page opening, image search, bundled scripts
 permissions:
@@ -176,7 +176,9 @@ queries, and pages opened, sequential page opens only, identical
 source appraisal and status rules at every layer, and a coverage
 gate ending the round. Log it as a tree:
 
-1. `event mode full --target-depth N` declares the depth.
+1. `event mode full --target-depth N` declares the depth. Above 4,
+   after the user says go ahead, add `--override` on that same line;
+   without it no mode is saved and search stays denied.
 2. List every category at a layer first: `event category "shape"`,
    and below it `event category "straight" --parent "shape"`. The
    layer comes from the parent, not from a number you type.
