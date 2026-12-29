@@ -127,10 +127,10 @@ def branch_only(nodes: dict[str, Node], own: set[str]) -> dict[str, Node]:
 
 
 def open_branches(nodes: dict[str, Node], goal: int) -> list[str]:
-    """Categories still owed work before the round reaches the goal layer."""
+    """Categories still owed work before the goal layer, shallowest first."""
     parents = {node.parent for node in nodes.values()}
     owed = []
-    for name, node in nodes.items():
+    for name, node in sorted(nodes.items(), key=lambda item: item[1].layer):
         if node.out_of_scope or node.layer > goal:
             continue
         if not node.evidenced:
