@@ -4,7 +4,7 @@ SearchUnsearchable, a taxonomy-first search skill for AI agents.
 Versions before public release; dates are when each version was adopted
 in real research rounds.
 
-## 2.5.2 (unreleased)
+## 2.5.2 (released 2026-12-29)
 
 - Depth 1 has to be earned: every main category needs its own search
   and opened page. A round with none finished scores 0 and fails,
