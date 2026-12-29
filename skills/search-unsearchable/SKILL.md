@@ -1,7 +1,7 @@
 ---
 name: search-unsearchable
 origin: https://github.com/ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable
-version: 2.5.3
+version: 2.5.4
 content_hash: placeholder-filled-at-packaging
 allowed-tools: web search, page opening, image search, bundled scripts
 permissions:
@@ -167,7 +167,12 @@ run, for example depth 8, with the warning, the go-ahead, and a
 `depth_override` round log event recorded. The choice and its
 cost are then the user responsibility. What never happens:
 silently exceeding the soft cap, warning twice for one run, or
-splitting one approved deep run into two rounds.
+splitting one approved deep run into two rounds. Once the user
+accepts, that is the answer: keep going until the depth is reached or
+every branch is closed. Do not stop at a layer to report progress,
+ask again, or offer to finish later. The plugin's Stop hook sends an
+early finish back with what is owed. Only blocked or rate-limited
+search, or the user saying stop, ends it early, as `incomplete`.
 
 Guards depth never removes: saturation stop (two consecutive
 enumeration queries returning the same category list stops that
@@ -178,7 +183,9 @@ gate ending the round. Log it as a tree:
 
 1. `event mode full --target-depth N` declares the depth. Above 4,
    after the user says go ahead, add `--override` on that same line;
-   without it no mode is saved and search stays denied.
+   without it no mode is saved and search stays denied. Deeper layers
+   need no second `--override`. Lowering the depth later needs
+   `--reason` with what the user said.
 2. List every category at a layer first: `event category "shape"`,
    and below it `event category "straight" --parent "shape"`. The
    layer comes from the parent, not from a number you type.
@@ -199,7 +206,8 @@ still owed; one long branch does not make the round deep.
 At the coverage gate, unclear or inaccurate data (high
 provisional ratio, unverified relations, thin categories,
 branches capped while still splitting) obliges an offer of a
-deeper round with estimated cost. Never silently deepen past the
+deeper round with estimated cost, once the declared depth is done and
+never in place of it. Never silently deepen past the
 declared depth. Full contract: `references/depth.md`.
 
 ## Async backbone reporting

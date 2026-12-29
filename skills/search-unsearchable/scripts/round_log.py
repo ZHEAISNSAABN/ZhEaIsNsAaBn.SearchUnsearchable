@@ -63,7 +63,7 @@ BATCH_QUERY_WINDOW_SECONDS = 1.0
 BATCH_PAGE_WINDOW_SECONDS = 0.2
 SOFT_CAP_DEPTH = 4
 MEDIAN_WORDS_CEILING = 6
-SKILL_VERSION = "2.5.3"
+SKILL_VERSION = "2.5.4"
 LOG_ENV = "SEARCH_UNSEARCHABLE_ROUND_LOG"
 PAGE_METHODS = ("extract_page", "host_fetch", "browser_load")
 ENFORCEMENT_MODES = ("none", "hook")
@@ -1091,7 +1091,7 @@ def _add_tree_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--target-depth", type=int, default=0,
                         help="Depth the round is set to reach, on a mode event.")
     parser.add_argument("--reason", default="",
-                        help="Why the mode was lowered; required then.")
+                        help="Why the mode or target depth was lowered; required then.")
 
 
 def _timestamp(args: argparse.Namespace) -> str:
@@ -1115,8 +1115,7 @@ def category_fields(path: Path, args: argparse.Namespace) -> dict[str, object]:
             and not known_layer(path, args.category)):
         raise RoundLogError(f"{args.kind} needs --category naming a declared category")
     if args.kind != "category":
-        return {"depth": check_depth(known_layer(path, args.category) or args.depth,
-                                     args.override)}
+        return {"depth": event_depth(path, args.category, args.depth, args.override)}
     name = args.category or args.message
     before = category_tree.build(read_events(path), [], [])[0]
     event: dict[str, object] = {"category": name, "parent": args.parent, "depth": args.depth}
@@ -1130,7 +1129,26 @@ def category_fields(path: Path, args: argparse.Namespace) -> dict[str, object]:
     layer = before[category_tree.key(name)].layer
     if args.depth not in (1, layer):
         raise RoundLogError(f"category {name!r} is layer {layer}, not {args.depth}")
-    return {**event, "depth": check_depth(layer, args.override)}
+    return {**event, "depth": event_depth(path, name, layer, args.override, layer)}
+
+
+def event_depth(path: Path, category: str, depth: int, override: bool = False,
+                layer: int = 0) -> int:
+    """Depth of one event; the depth the user accepted is not warned about again."""
+    actual = layer or known_layer(path, category) or depth
+    return check_depth(actual, override or actual <= target_depth(read_events(path)))
+
+
+def target_fields(path: Path, args: argparse.Namespace) -> dict[str, object]:
+    """Declared depth on a mode event; lowering it needs the user's reason."""
+    if not args.target_depth:
+        return {}
+    before = target_depth(read_events(path))
+    if args.target_depth < before and not args.reason.strip():
+        raise RoundLogError(
+            f"target depth {before} was already set; lowering it to "
+            f"{args.target_depth} needs --reason with what the user said")
+    return {"target_depth": check_depth(args.target_depth, args.override)}
 
 
 def warn_if_hooks_watch_elsewhere(path: Path, kind: str) -> None:
@@ -1158,6 +1176,9 @@ def check_depth(depth: int, override: bool = False) -> int:
     if depth > SOFT_CAP_DEPTH and not override:
         raise RoundLogError(
             f"WARNING soft cap: depth {depth} exceeds {SOFT_CAP_DEPTH}. "
+            f"If 3 main categories each keep splitting in 2, it takes about "
+            f"{3 * (2 ** depth - 1):,} searches and as many pages; branches "
+            "with nothing left to split end sooner. "
             "Saturation, rate limits, and diminishing returns apply, and "
             "deeper layers return fewer new named types with weaker "
             "sources. If the user explicitly said go ahead, re-run with "
@@ -1338,8 +1359,7 @@ def main(argv: list[str] | None = None) -> int:
                 "kind": args.kind,
                 "delegated": bool(args.delegated),
                 "category": args.category,
-                "depth": check_depth(known_layer(path, args.category) or args.depth,
-                                     args.override),
+                "depth": event_depth(path, args.category, args.depth, args.override),
                 "at": stamp,
                 "intake_gate": args.intake_gate or "",
             }
@@ -1353,8 +1373,8 @@ def main(argv: list[str] | None = None) -> int:
             event = {"type": "page", "url": args.url, "status": args.status,
                      "method": args.method,
                      "retry_after": args.retry_after, "category": args.category,
-                     "depth": check_depth(known_layer(path, args.category) or args.depth,
-                                          args.override), "at": _timestamp(args)}
+                     "depth": event_depth(path, args.category, args.depth, args.override),
+                     "at": _timestamp(args)}
             print(json.dumps(append_event(path, event), ensure_ascii=False))
             return 0
         if args.command == "event":
@@ -1373,8 +1393,7 @@ def main(argv: list[str] | None = None) -> int:
                      "parent_log": args.parent_log,
                      **mode_fields(path, args.kind, args.message, args.reason),
                      **category_fields(path, args),
-                     **({"target_depth": check_depth(args.target_depth, args.override)}
-                        if args.target_depth else {}),
+                     **target_fields(path, args),
                      "at": _timestamp(args)}
             print(json.dumps(append_event(path, event), ensure_ascii=False))
             warn_if_hooks_watch_elsewhere(path, args.kind)

@@ -30,7 +30,9 @@ def matches(matcher: str, value: str) -> bool:
     return re.search(matcher, value) is not None
 
 
-class ArmingTest(unittest.TestCase):
+class SimulatedHost(unittest.TestCase):
+    """Fires the registered hooks as the host would."""
+
     def setUp(self) -> None:
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -47,7 +49,7 @@ class ArmingTest(unittest.TestCase):
     def fire(self, event: str, subject: str, session: str = "s-1",
              **payload: object) -> subprocess.CompletedProcess[str]:
         commands = [hook["command"] for group in HOOKS.get(event, [])
-                    if matches(group["matcher"], subject) for hook in group["hooks"]]
+                    if matches(group.get("matcher", ""), subject) or "matcher" not in group for hook in group["hooks"]]
         if not commands:
             return subprocess.CompletedProcess([], 0, "", "")
         self.assertEqual(len(commands), 1)
@@ -80,6 +82,8 @@ class ArmingTest(unittest.TestCase):
     def events(self) -> list[dict[str, object]]:
         return [json.loads(line) for line in self.log.read_text().splitlines()]
 
+
+class ArmingTest(SimulatedHost):
     def test_never_loaded_is_unchanged(self) -> None:
         self.assertEqual(self.search(STUFFED).returncode, 0)
         self.assertFalse(self.log.exists())

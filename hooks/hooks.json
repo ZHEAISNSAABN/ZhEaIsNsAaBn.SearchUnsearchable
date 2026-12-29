@@ -1,5 +1,5 @@
 {
-  "description": "Arm on skill load, deny search until a mode is declared, deny stuffed searches, and record search evidence while a round is active.",
+  "description": "Arm on skill load, deny search until a mode is declared, deny stuffed searches, record search evidence, and keep a full round going until its declared depth.",
   "hooks": {
     "PreToolUse": [
       {
@@ -54,6 +54,17 @@
           {
             "type": "command",
             "command": "sh \"${CLAUDE_PLUGIN_ROOT}/skills/search-unsearchable/scripts/hooks/run_hook.sh\" arm_hook.py",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/skills/search-unsearchable/scripts/hooks/run_hook.sh\" depth_hook.py",
             "timeout": 15
           }
         ]

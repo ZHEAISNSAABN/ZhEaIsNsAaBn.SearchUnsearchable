@@ -1083,8 +1083,9 @@ class HookEvidence239Tests(unittest.TestCase):
             ("UserPromptExpansion", "^(.*:)?search-unsearchable$"): "arm_hook.py",
             ("PostToolUse", "WebSearch|WebFetch"): "recorder_hook.py --round-only",
             ("PostToolUseFailure", "WebFetch"): "recorder_hook.py --round-only",
+            ("Stop", ""): "depth_hook.py",
         }
-        found = {(event, group["matcher"]): group["hooks"][0]["command"]
+        found = {(event, group.get("matcher", "")): group["hooks"][0]["command"]
                  for event, groups in config.items() for group in groups}
         self.assertEqual(set(found), set(expected))
         for event, command in found.items():

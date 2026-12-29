@@ -35,7 +35,15 @@ above, for every category there, not one chosen branch.
   exceeding the soft cap, or warning again inside the same run,
   are both defects. `round_log.py` enforces the shape: depth
   above 4 without `--override` stops with the warning text;
-  with `--override` it records normally.
+  with `--override` it records normally, and deeper layers up to
+  that depth are not warned about again.
+- **An accepted depth is finished, not sampled.** Where the plugin's
+  hooks run, a Stop hook returns an early finish to the agent with the
+  categories still owed. It lets go when nothing is owed, when no
+  new work was done since the last attempt to stop (blocked or
+  rate-limited search), or when the user interrupts. Without hooks
+  this is an instruction only. Host limits on context and
+  usage still apply, so a deep round can end `incomplete`.
 
 The user may set any depth. Defaults by budget mode:
 knowledge/evidence depth 2, tool/model selection and production
@@ -91,7 +99,8 @@ saturation stopped each branch, and provisional count per layer.
 
 ## Offer more depth, never silently deepen
 
-At the coverage gate, when the data in hand is unclear or
+This is for going past the declared depth, never for stopping short
+of it. At the coverage gate, when the data in hand is unclear or
 inaccurate, the skill must offer a deeper round and wait: high
 provisional ratio, relations still unverified, categories thin or
 snippet-only, or branches stopped by the depth cap while still
