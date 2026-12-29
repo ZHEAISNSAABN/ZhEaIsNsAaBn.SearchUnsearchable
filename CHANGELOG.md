@@ -4,7 +4,7 @@ SearchUnsearchable, a taxonomy-first search skill for AI agents.
 Versions before public release; dates are when each version was adopted
 in real research rounds.
 
-## 2.5.4 (unreleased)
+## 2.5.4 (released 2026-12-29)
 
 - A round that accepted depth 10 could still end its turn at depth 2:
   only the text said to continue. A new Stop hook sends it back with
