@@ -30,13 +30,9 @@ append_event = cast(
     "Callable[[Path, dict[str, object]], dict[str, object]]",
     importlib.import_module("round_log").append_event,
 )
-check_depth = cast(
-    "Callable[[int, bool], int]",
-    importlib.import_module("round_log").check_depth,
-)
-known_layer = cast(
-    "Callable[[Path, str], int]",
-    importlib.import_module("round_log").known_layer,
+event_depth = cast(
+    "Callable[[Path, str, int, bool], int]",
+    importlib.import_module("round_log").event_depth,
 )
 guard_typed_query_append = cast(
     "Callable[[Path], None]",
@@ -91,8 +87,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     stamp = datetime.now(timezone.utc).isoformat()
     try:
-        depth = check_depth(known_layer(Path(args.file), args.category)
-                            or args.depth, args.override)
+        depth = event_depth(Path(args.file), args.category, args.depth, args.override)
     except Exception as error:  # RoundLogError from sibling module
         print(str(error), file=sys.stderr)
         return 1

@@ -12,7 +12,7 @@ relations between categories, and ends with a coverage gate and a
 counted diagnostic. If your agent has ever designed from one case
 while a whole classification chart existed, this skill is the fix.
 
-> Status: public, MIT licensed. Version 2.5.3; the
+> Status: public, MIT licensed. Version 2.5.4; the
 > marketplace pins the latest promoted release.
 
 ## How it works
@@ -53,7 +53,8 @@ Depth means subcategories of the category above, for every category,
 never more topics side by side: default 2 for knowledge
 research, soft cap 4. Above 4 the skill warns once, and only the
 user go-ahead runs deeper (8, 10) in one round, recorded as a
-`depth_override`. Saturation stops a branch honestly: when a layer
+`depth_override`. In plugin installs a Stop hook then keeps the round
+going until that depth is reached or search is blocked. Saturation stops a branch honestly: when a layer
 adds no new named types, the branch is a leaf, whatever depth was
 approved. A vocabulary orbit (same topic, changed words) often
 finds more than another depth layer.
@@ -186,7 +187,7 @@ prints `STILL PROVISIONAL`, because the agent typed the evidence:
 <!-- sample-round -->
 ```bash
 python3 skills/search-unsearchable/scripts/round_log.py event mode light
-python3 skills/search-unsearchable/scripts/round_log.py event attestation "loaded" --skill-version 2.5.3 --audience human --enforcement none
+python3 skills/search-unsearchable/scripts/round_log.py event attestation "loaded" --skill-version 2.5.4 --audience human --enforcement none
 python3 skills/search-unsearchable/scripts/round_log.py event sections_read "core" --sections trigger_modes,presentation_contract,phase_0,phase_1,phase_2,phase_3,phase_4,phase_5,provisional_ledger,merged_intake_extraction
 python3 skills/search-unsearchable/scripts/query_intake.py "hairline types chart" --gate
 python3 skills/search-unsearchable/scripts/round_log.py event script "query_intake gate ran" --script query_intake
@@ -329,7 +330,7 @@ skills/search-unsearchable/
   scripts/axis_pack_check.py axis pack depth floor
   scripts/category_tree.py depth from categories and subcategories
   scripts/verify_copy.py   checks a bundle or unpacked copy
-  scripts/hooks/           arm on load, search gate, and recorder
+  scripts/hooks/           arm on load, search gate, recorder, finish the depth
 hooks/hooks.json            registers those hooks for plugin installs
 adapters/                   per-platform install and tool mapping
 examples/                   worked examples
@@ -391,7 +392,7 @@ Details:
 
 ## Version
 
-2.5.3, unreleased. History in [CHANGELOG.md](CHANGELOG.md).
+2.5.4, unreleased. History in [CHANGELOG.md](CHANGELOG.md).
 
 ## Licence
 
