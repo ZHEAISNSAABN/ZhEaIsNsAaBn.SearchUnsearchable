@@ -1015,6 +1015,37 @@ class HookEvidence239Tests(unittest.TestCase):
         self.assertEqual([e["status"] for e in round_log.read_events(self.log)],
                          ["blocked", "blocked", "opened"])
 
+    def test_redirect_or_empty_response_is_not_an_opened_page(self) -> None:
+        notice = "REDIRECT DETECTED: The URL redirects to a different host."
+        cases = [({"code": 301, "result": notice}, "blocked", "redirect"),
+                 ({"code": 200, "result": notice}, "blocked", "redirect"),
+                 (notice, "blocked", "redirect"),
+                 ({"code": 200, "bytes": 0, "result": " "}, "blocked", "empty"),
+                 ("", "blocked", "empty"),
+                 ({"code": 404, "result": "x"}, "blocked", "http 404"),
+                 ({"code": 200, "result": f"An article about {notice}"}, "opened", ""),
+                 ({"code": 200}, "opened", "")]
+        for number, (response, _, _) in enumerate(cases):
+            self.hook("recorder_hook.py", tool_name="WebFetch", tool_response=response,
+                      tool_input={"url": f"https://example.com/{number}"})
+        self.assertEqual(
+            [(e["status"], e["reason"]) for e in round_log.read_events(self.log)],
+            [(status, reason) for _, status, reason in cases])
+
+    def test_redirect_does_not_complete_a_category(self) -> None:
+        round_log.append_event(self.log, {
+            "type": "event", "kind": "category", "category": "curves",
+            "message": "curves", "at": "2026-12-28T10:00:00+00:00"})
+        self.search("logo curves types")
+        for url, response in (("https://a.example/old", {"code": 301, "result": "moved"}),
+                              ("https://b.example/new", {"code": 200, "result": "text"})):
+            owed = round_log.summarize(round_log.read_events(self.log))["depth_open_branches"]
+            self.assertEqual(owed, ["curves: no page opened"])
+            self.hook("recorder_hook.py", tool_name="WebFetch",
+                      tool_input={"url": url}, tool_response=response)
+        owed = round_log.summarize(round_log.read_events(self.log))["depth_open_branches"]
+        self.assertEqual(owed, [])
+
     def test_recorder_takes_layer_from_declared_category(self) -> None:
         round_log.append_event(self.log, {
             "type": "event", "kind": "category", "category": "shape",

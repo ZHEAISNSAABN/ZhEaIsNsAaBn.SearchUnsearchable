@@ -56,7 +56,7 @@ Every event carries `seq`, `type`, `at`, `depth`, and one
 | `source` | query, page | `hook_recorder` or `log_as_you_go`; absent when typed |
 | `sig` | query, page | HMAC-SHA256 by the recorder hook over every other field |
 | `mode` | event | `skip`, `light`, or `full`, on a `mode` event; the latest wins |
-| `reason` | event | why the mode was lowered; required when it is |
+| `reason` | event, page | on a mode event, why it was lowered, required then; on a recorded page, why it is `blocked`: `redirect`, `empty`, `error`, or `http <code>` |
 | `skill_version` | event | loaded skill version on an `attestation` event |
 | `enforcement` | event | `none` or `hook` on an `attestation` event; none stays provisional |
 | `expected_version` | event | expected latest version on an `attestation` event |
