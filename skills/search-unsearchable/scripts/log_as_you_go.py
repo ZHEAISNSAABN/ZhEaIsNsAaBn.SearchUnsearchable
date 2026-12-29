@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import json
+import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -33,6 +34,14 @@ check_depth = cast(
     "Callable[[int, bool], int]",
     importlib.import_module("round_log").check_depth,
 )
+known_layer = cast(
+    "Callable[[Path, str], int]",
+    importlib.import_module("round_log").known_layer,
+)
+guard_typed_query_append = cast(
+    "Callable[[Path], None]",
+    importlib.import_module("round_log").guard_typed_query_append,
+)
 
 
 is_stuffed = cast(
@@ -45,7 +54,7 @@ def build_parser() -> argparse.ArgumentParser:
     """Strict parser: unknown flags exit nonzero, nothing written."""
     parser = argparse.ArgumentParser(
         description="Record one executed search or page, timestamped now.")
-    parser.add_argument("--file", default="round-log.jsonl",
+    parser.add_argument("--file", default=os.environ.get("SEARCH_UNSEARCHABLE_ROUND_LOG") or "round-log.jsonl",
                         help="Round log JSONL file.")
     subparsers = parser.add_subparsers(dest="command", required=True)
     query = subparsers.add_parser("query", help="Record an executed search.")
@@ -67,6 +76,8 @@ def build_parser() -> argparse.ArgumentParser:
     page.add_argument("--method",
                       choices=("extract_page", "host_fetch", "browser_load"),
                       default="extract_page", help="Evidence method.")
+    page.add_argument("--category", default="",
+                      help="Category this page was opened for.")
     page.add_argument("--depth", type=int, default=1, help="Layer.")
     page.add_argument("--override", action="store_true",
                       help="User approved depth above soft cap 4.")
@@ -80,11 +91,17 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     stamp = datetime.now(timezone.utc).isoformat()
     try:
-        depth = check_depth(args.depth, args.override)
+        depth = check_depth(known_layer(Path(args.file), args.category)
+                            or args.depth, args.override)
     except Exception as error:  # RoundLogError from sibling module
         print(str(error), file=sys.stderr)
         return 1
     if args.command == "query":
+        try:
+            guard_typed_query_append(Path(args.file))
+        except Exception as error:  # RoundLogError from sibling module
+            print(str(error), file=sys.stderr)
+            return 1
         if args.results < 0:
             print("results count cannot be negative", file=sys.stderr)
             return 1
@@ -100,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         event = {
             "type": "page", "url": args.url, "status": args.status,
-            "method": args.method, "depth": depth, "at": stamp,
+            "method": args.method, "category": args.category, "depth": depth, "at": stamp,
             "parent_log": args.parent_log,
         }
     print(json.dumps(append_event(Path(args.file), event),

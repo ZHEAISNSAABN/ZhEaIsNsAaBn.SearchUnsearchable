@@ -14,7 +14,7 @@ counts only, because a single grade hides which failure returned.
   written = 0; pages opened > 0 or every failure a named gap;
   provisional entering defaults, tests, or gates = 0; logged
   queries all executed with results and executed_at evidence;
-  asserted depth supported by computed category/page/relation
+  asserted depth supported by the computed category-tree
   depth; log not batch-written; required bundled scripts
   evidenced, missing named; decisions presented by native picker
   or named plain fallback; skill version attested and not stale
@@ -99,8 +99,8 @@ of them so median and stuffed counts are counted, not eyeballed.
 
 ## Depth, branch, and orbit floors (2.3.8)
 
-Computed depth scales past the soft cap (depth N: N categories,
-N opened pages, N-2 relations, and a query at every layer); asserted depth above 4 needs the
+Computed depth comes from the category tree (`references/depth.md`);
+report `depth_result` and every entry in `depth_open_branches`. Asserted depth above 4 needs the
 recorded `depth_override` plus scaled evidence, else provisional.
 Branch diagnostics inherit parent attestation, sections,
 presentation, and audience via `--parent-log`; branch alone is
@@ -121,7 +121,7 @@ logs older than 2.4.0. A skip round is never evidenced.
 Page methods: extract_page, host_fetch, browser_load (supported
 ceiling, extract_page not required). A valid recorder signature
 is required in enforcement hook mode; typed queries fail
-hook_evidence_source, summary typed_queries/hook_evidence_problems,
+hook_evidence_source and no_typed_duplicate_queries, summary signed_queries/typed_queries/duplicate_typed_queries/duplicate_query_problems/hook_evidence_problems; searches/executed count signed recorder queries only when typed duplicates are present,
 browser_load_pages. PreToolUse query_gate_hook denies stuffed
 before search; PostToolUse recorder_hook writes counts from tool
 responses. Floors block delivery: all_floors_pass false blocks
