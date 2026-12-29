@@ -4,7 +4,7 @@ SearchUnsearchable, a taxonomy-first search skill for AI agents.
 Versions before public release; dates are when each version was adopted
 in real research rounds.
 
-## 2.5.3 (unreleased)
+## 2.5.3 (released 2026-12-29)
 
 - WebFetch can report a failed page as ordinary text, "Not fetched:
   ...", with no error flag. The recorder logged that as an opened page.
